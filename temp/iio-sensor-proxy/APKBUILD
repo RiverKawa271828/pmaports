@@ -16,7 +16,7 @@
 maintainer="ri <ri@example.com>"
 pkgname=iio-sensor-proxy
 pkgver=3.9
-pkgrel=6
+pkgrel=7
 pkgdesc="IIO sensors to D-Bus proxy"
 url="https://gitlab.freedesktop.org/hadess/iio-sensor-proxy"
 arch="all"
@@ -68,5 +68,5 @@ f71c77f09c6ec9a66cff3cf48c827ddc3a96e13dd7e1d280c7c2115dfd9e4404feac611d0b9e76b4
 4a4ba5071fbca71cdc0d5472b048155f72dbaa3a898ed9db3eb179ee9a5b44f8921251c1c8b72a32c191c496b9102e902f3c6778fb2f89bb9eef7b615539924c  0005-iio-sensor-proxy-cancel-released-pending-claims.patch
 8b5675a27f296fa28c4ca9f436ae3f5df416bef9f50f5be7fae80a0c7a2f2eb4c4bf83e7892c736599e8b4b8ec0f99aba3bef33a55df9f5dc90c7b21136fe290  0006-iio-sensor-proxy-broadcast-sensor-availability.patch
 d704285a3ef515954efe8f0776b369a530ef5643b0cf224803333a7b54ec7e000cab91abf4ef118240c1a4eef3aa9fe7940d90453f97d1211bf29a787b80ce2a  0007-iio-sensor-proxy-orientation-hysteresis.patch
-7194a939ba70636f4b34d7c643f839b49dea1b7fc0c3f62236e406ca30001e72006024f4502079073980bb18f168d8db647b7f2b14d5560118ac0c6a9e0d5f9d  0008-iio-sensor-proxy-orientation-hold-vote.patch
+96cba0669f2af81415ad13612ba2c0022e3e5225c61efc3f96e0e1593ef7d2499db2812db12a1c3983fcd8c3e2380a909d3cf9599e786dac4109f351d9fd783c  0008-iio-sensor-proxy-orientation-hold-vote.patch
 "
