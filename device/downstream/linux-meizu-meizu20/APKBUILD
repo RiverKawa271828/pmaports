@@ -24,7 +24,7 @@ maintainer="ri <ri@example.com>"
 _flavor="meizu-meizu20"
 pkgname=linux-$_flavor
 pkgver=7.3.0_rc6
-pkgrel=156
+pkgrel=157
 pkgdesc="Mainline kernel for Meizu 20 (SM8550)"
 arch="aarch64"
 _carch="arm64"
@@ -121,6 +121,6 @@ package() {
 }
 
 sha512sums="
-21be389d7aab6535dd883d23d52120d3142fd5f4463c62c66d0c088689cf5ee4f98bab22bcd78ec65ed972b0553854d214f9f3008760391b15c9dbc5b5c44b82  linux-meizu-meizu20-fork-v7.3.0_rc6.tar.gz
+6edd1ba6505180b6538c094957eee83d8b1739f6a5adef99f0622814438080a08eca82c6e6020840e3f4d9cf3a0d564402939d4a1794d59391efb9d405865f7a  linux-meizu-meizu20-fork-v7.3.0_rc6.tar.gz
 a9265b16ad690b265d6ef30a3cdfaae65426cba2e8173e519dbd0db3301e0da57b00468c9ffc7148d7d2cd0b6e4478a546d7071face5314abc936342b2b36c89  config-meizu-meizu20.aarch64
 "
