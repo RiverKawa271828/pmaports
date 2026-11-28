@@ -1,0 +1,59 @@
+--- a/src/orientation.c
++++ b/src/orientation.c
+@@ -84,6 +84,10 @@
+ 
+ #define THRESHOLD_LANDSCAPE  35
+ #define THRESHOLD_PORTRAIT  35
++/* Downstream sensitivity fix (round 139): leaving the current orientation
++ * requires the opposite rotation to clear threshold + hysteresis, so a
++ * phone resting near the switching angle stops flip-flopping. */
++#define THRESHOLD_HYSTERESIS 10
+ #define THRESHOLD_FACE_DOWN  70
+ #define THRESHOLD_TILT  20
+ #define TILT_MAX  90
+@@ -133,6 +137,8 @@
+         int x, y, z;
+         int portrait_rotation;
+         int landscape_rotation;
++        int portrait_threshold = THRESHOLD_PORTRAIT;
++        int landscape_threshold = THRESHOLD_LANDSCAPE;
+ 
+         /* this code expects 1G ~= 256 */
+         x = SCALE(x);
+@@ -142,12 +148,25 @@
+         portrait_rotation  = round(atan2(x, sqrt(y * y + z * z)) * RADIANS_TO_DEGREES);
+         landscape_rotation = round(atan2(y, sqrt(x * x + z * z)) * RADIANS_TO_DEGREES);
+ 
++        switch (prev) {
++        case ORIENTATION_LEFT_UP:
++        case ORIENTATION_RIGHT_UP:
++                landscape_threshold += THRESHOLD_HYSTERESIS;
++                break;
++        case ORIENTATION_NORMAL:
++        case ORIENTATION_BOTTOM_UP:
++                portrait_threshold += THRESHOLD_HYSTERESIS;
++                break;
++        default:
++                break;
++        }
++
+         /* Don't change orientation if we are on the common border of two thresholds */
+-        if (abs(portrait_rotation) > THRESHOLD_PORTRAIT && abs(landscape_rotation) > THRESHOLD_LANDSCAPE)
++        if (abs(portrait_rotation) > portrait_threshold && abs(landscape_rotation) > landscape_threshold)
+                 return prev;
+ 
+         /* Portrait check */
+-        if (abs(portrait_rotation) > THRESHOLD_PORTRAIT) {
++        if (abs(portrait_rotation) > portrait_threshold) {
+                 ret = (portrait_rotation > 0) ? ORIENTATION_LEFT_UP : ORIENTATION_RIGHT_UP;
+ 
+                 /* Some threshold to switching between portrait modes */
+@@ -159,7 +178,7 @@
+ 
+         } else {
+                 /* Landscape check */
+-                if (abs(landscape_rotation) > THRESHOLD_LANDSCAPE) {
++                if (abs(landscape_rotation) > landscape_threshold) {
+                         ret = (landscape_rotation > 0) ? ORIENTATION_BOTTOM_UP : ORIENTATION_NORMAL;
+ 
+                         /* Some threshold to switching between landscape modes */
