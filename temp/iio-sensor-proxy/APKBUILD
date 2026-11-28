@@ -7,13 +7,14 @@
 # button gone; observed on r50/r51 boots while r19 won the race).
 # 0004-0006 = SSC polling serialization / pending-claim release /
 # availability broadcast from the same stack.
-# 0007 = orientation hysteresis (round 139, user: rotation too sensitive):
-# leaving the current orientation requires the opposite rotation to clear
-# 35°+10°, so a phone resting near the switching angle stops flip-flopping.
+# 0007 = rotation sensitivity v2 (round 139, user: still too sensitive
+# after plain hysteresis): Android-style magnitude gate (freeze the
+# orientation while |a| leaves ~[0.25g, 1.5g] — motion/shake) + 15° exit
+# hysteresis (enter 50°, hold 35°).
 maintainer="ri <ri@example.com>"
 pkgname=iio-sensor-proxy
 pkgver=3.9
-pkgrel=4
+pkgrel=5
 pkgdesc="IIO sensors to D-Bus proxy"
 url="https://gitlab.freedesktop.org/hadess/iio-sensor-proxy"
 arch="all"
@@ -63,5 +64,5 @@ b25df94e249ca46fe96926e5a866c20dc913fa52a2d9259fb7a3594861c6b2f246fc7fef8a21f5b0
 f71c77f09c6ec9a66cff3cf48c827ddc3a96e13dd7e1d280c7c2115dfd9e4404feac611d0b9e76b4e88b505bf5d1bb992bd985fc724c118e598a7c6e89e34647  0004-iio-sensor-proxy-serialize-ssc-accel-polling.patch
 4a4ba5071fbca71cdc0d5472b048155f72dbaa3a898ed9db3eb179ee9a5b44f8921251c1c8b72a32c191c496b9102e902f3c6778fb2f89bb9eef7b615539924c  0005-iio-sensor-proxy-cancel-released-pending-claims.patch
 8b5675a27f296fa28c4ca9f436ae3f5df416bef9f50f5be7fae80a0c7a2f2eb4c4bf83e7892c736599e8b4b8ec0f99aba3bef33a55df9f5dc90c7b21136fe290  0006-iio-sensor-proxy-broadcast-sensor-availability.patch
-478b0a75a7a85fb4ac50d191da195965a2fcd2a6b446060ab2b342a1f0a98436a305fd898c4f9aa3498fada5c3c59d888a49c65e2801a88e24d0e843b2334c07  0007-iio-sensor-proxy-orientation-hysteresis.patch
+d704285a3ef515954efe8f0776b369a530ef5643b0cf224803333a7b54ec7e000cab91abf4ef118240c1a4eef3aa9fe7940d90453f97d1211bf29a787b80ce2a  0007-iio-sensor-proxy-orientation-hysteresis.patch
 "
