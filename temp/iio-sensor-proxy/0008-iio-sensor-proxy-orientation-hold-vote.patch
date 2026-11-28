@@ -1,0 +1,61 @@
+--- a/src/iio-sensor-proxy.c
++++ b/src/iio-sensor-proxy.c
+@@ -22,6 +22,10 @@
+ #include <gudev/gudev.h>
+ #include <polkit/polkit.h>
+ #include "drivers.h"
++
++/* Downstream (round 139): candidate orientation must hold this long
++ * (Android-style temporal vote) before the screen rotates. */
++#define ORIENTATION_HOLD_MS 400
+ #include "orientation.h"
+ 
+ #include "iio-sensor-proxy-resources.h"
+@@ -54,6 +58,8 @@
+ 
+ 	/* Accelerometer */
+ 	OrientationUp previous_orientation;
++	OrientationUp pending_orientation;
++	gint64        pending_since_ms;
+ 	Tilt          previous_tilt;
+ 
+ 	/* Light */
+@@ -863,15 +869,29 @@
+ 					readings->accel_x, readings->accel_y, readings->accel_z,
+ 					readings->scale);
+ 
+-	if (data->previous_orientation != orientation) {
+-		OrientationUp tmp;
+-
+-		tmp = data->previous_orientation;
+-		data->previous_orientation = orientation;
+-		send_dbus_event (data, PROP_ACCELEROMETER_ORIENTATION);
+-		g_debug ("Emitted orientation changed: from %s to %s",
+-			 orientation_to_string (tmp),
+-			 orientation_to_string (data->previous_orientation));
++	/* Downstream (round 139): Android-style temporal vote — a candidate
++	 * orientation must HOLD for ORIENTATION_HOLD_MS before it is
++	 * committed; a single noisy sample while handling the phone no
++	 * longer flips the screen. */
++	if (orientation != data->previous_orientation) {
++		gint64 now = g_get_monotonic_time () / 1000;
++
++		if (orientation != data->pending_orientation) {
++			data->pending_orientation = orientation;
++			data->pending_since_ms = now;
++		} else if (now - data->pending_since_ms >= ORIENTATION_HOLD_MS) {
++			OrientationUp tmp;
++
++			tmp = data->previous_orientation;
++			data->previous_orientation = orientation;
++			data->pending_orientation = ORIENTATION_UNDEFINED;
++			send_dbus_event (data, PROP_ACCELEROMETER_ORIENTATION);
++			g_debug ("Emitted orientation changed: from %s to %s",
++				 orientation_to_string (tmp),
++				 orientation_to_string (data->previous_orientation));
++		}
++	} else {
++		data->pending_orientation = ORIENTATION_UNDEFINED;
+ 	}
+ 
+ 	tilt = tilt_calc (data->previous_tilt,
