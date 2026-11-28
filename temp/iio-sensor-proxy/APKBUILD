@@ -16,10 +16,11 @@
 maintainer="ri <ri@example.com>"
 pkgname=iio-sensor-proxy
 pkgver=3.9
-pkgrel=7
+pkgrel=8
 pkgdesc="IIO sensors to D-Bus proxy"
 url="https://gitlab.freedesktop.org/hadess/iio-sensor-proxy"
 arch="all"
+triggers="iio-sensor-proxy.trigger=/usr/libexec"
 license="GPL-2.0-or-later"
 depends="dbus"
 makedepends="
@@ -39,6 +40,7 @@ source="https://gitlab.freedesktop.org/hadess/iio-sensor-proxy/-/archive/$pkgver
 	0006-iio-sensor-proxy-broadcast-sensor-availability.patch
 	0007-iio-sensor-proxy-orientation-hysteresis.patch
 	0008-iio-sensor-proxy-orientation-hold-vote.patch
+	iio-sensor-proxy.trigger
 	"
 
 build() {
@@ -58,10 +60,11 @@ package() {
 	DESTDIR="$pkgdir" meson install --no-rebuild -C output
 
 	install -Dm755 "$srcdir"/$pkgname.initd "$pkgdir"/etc/init.d/$pkgname
+	install -Dm755 "$srcdir"/iio-sensor-proxy.trigger "$pkgdir"/usr/libexec/iio-sensor-proxy.trigger
 }
 
 sha512sums="
-a89c842f8db2a1a36c1c7c990434bb57fd905224459170cba2ec56e79f1272acc4cac4221937704d5e9247f957d86fde716d25e2d1ccb80d88fa643b47edfda6  iio-sensor-proxy-3.9.tar.gz
+a89c842f8db2a1a36c1c7c990434bb57fd905224459170cba2ec56e79f1272acc4cac4221937704d5e9247f957d86fde716d25e2d1ccb80d88fa643b47edfda6  iio-sensor-proxy-$pkgver.tar.gz
 b25df94e249ca46fe96926e5a866c20dc913fa52a2d9259fb7a3594861c6b2f246fc7fef8a21f5b021f3a71401f734ae27210137b0b1917a7daaffb5e3221f2e  iio-sensor-proxy.initd
 0ec9c31e5438074488af8d7c2fa52fe5b17f627b54442a9ceb222f435dd7b633eb8dc63fed91e4c221699a89c8ef64349225e9dd4fb2182fa05c816b577951c1  0003-iio-sensor-proxy-start-preclaimed-coldplug-sensor.patch
 f71c77f09c6ec9a66cff3cf48c827ddc3a96e13dd7e1d280c7c2115dfd9e4404feac611d0b9e76b4e88b505bf5d1bb992bd985fc724c118e598a7c6e89e34647  0004-iio-sensor-proxy-serialize-ssc-accel-polling.patch
@@ -69,4 +72,5 @@ f71c77f09c6ec9a66cff3cf48c827ddc3a96e13dd7e1d280c7c2115dfd9e4404feac611d0b9e76b4
 8b5675a27f296fa28c4ca9f436ae3f5df416bef9f50f5be7fae80a0c7a2f2eb4c4bf83e7892c736599e8b4b8ec0f99aba3bef33a55df9f5dc90c7b21136fe290  0006-iio-sensor-proxy-broadcast-sensor-availability.patch
 d704285a3ef515954efe8f0776b369a530ef5643b0cf224803333a7b54ec7e000cab91abf4ef118240c1a4eef3aa9fe7940d90453f97d1211bf29a787b80ce2a  0007-iio-sensor-proxy-orientation-hysteresis.patch
 96cba0669f2af81415ad13612ba2c0022e3e5225c61efc3f96e0e1593ef7d2499db2812db12a1c3983fcd8c3e2380a909d3cf9599e786dac4109f351d9fd783c  0008-iio-sensor-proxy-orientation-hold-vote.patch
+12c7f8a7120344781dbdbf6808e97d6bd384df9df547690dbd5b88abc57d5b96abd14a378683d1c44f18803996215793748fea21b20b0f57355a6f63117db891  iio-sensor-proxy.trigger
 "
