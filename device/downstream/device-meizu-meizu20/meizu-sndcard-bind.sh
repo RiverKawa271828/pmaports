@@ -4,7 +4,8 @@
 # History: the sound platform device ("sound", qcom,sm8550-sndcard) has
 # an of:modalias without device_type, so udev never cold-binds it; every
 # component must be attached by hand, in order:
-#   6e80000.pinctrl (LPI) -> 6d44000.codec (va_macro) -> sound (machine).
+#   6e80000.pinctrl (LPI) -> 6ae0000.codec (tx_macro, r92 音频轮) ->
+#   6d44000.codec (va_macro) -> sound (machine).
 # r47 added `echo 1 > drivers_autoprobe` before the kicks (device_attach
 # honours the flag) and that fix was proven LIVE - but it failed at every
 # real boot (r64 camera boot, flyme-return boot, 10-06 23:48 boot): the
@@ -29,6 +30,9 @@ i=0
 while [ "$i" -lt 180 ]; do
 	echo 1 > /sys/bus/platform/drivers_autoprobe 2>/dev/null
 	echo 6e80000.pinctrl > /sys/bus/platform/drivers_probe 2>/dev/null
+	if [ ! -d /sys/bus/platform/drivers/tx_macro ]; then
+		modprobe snd_soc_lpass_tx_macro 2>/dev/null
+	fi
 	if [ ! -d /sys/bus/platform/drivers/va_macro ]; then
 		modprobe snd_soc_lpass_va_macro 2>/dev/null
 		n=0
@@ -37,6 +41,7 @@ while [ "$i" -lt 180 ]; do
 			n=$((n + 1))
 		done
 	fi
+	echo 6ae0000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
 	echo 6d44000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
 	echo sound > /sys/bus/platform/drivers_probe 2>/dev/null
 	if [ -d /proc/asound/MEIZU20 ]; then
