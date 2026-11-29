@@ -83,9 +83,9 @@ for c in \
 	'SPK AMP Enable Switch:on' \
 	'RCV AMP Enable Switch:on' \
 	'SPK Digital PCM Volume:409' \
-	'RCV Digital PCM Volume:251' \
+	'RCV Digital PCM Volume:375' \
 	'SPK Analog PCM Volume:3' \
-	'RCV Analog PCM Volume:1' \
+	'RCV Analog PCM Volume:3' \
 	'MultiMedia3 Mixer TX_CODEC_DMA_TX_3:on,off' \
 	'VA_AIF1_CAP Mixer DEC0:on' \
 	'VA DMIC MUX0:1' \
@@ -97,7 +97,7 @@ do
 		|| echo "meizu-audio-route: FAILED cset '$name' '$val'"
 done
 
-echo "meizu-audio-route: $CARD bound and pinned (direct drive: RCV=ASP_RX1 251/1, SPK=ASP_RX2 409/3, stream=12740)"
+echo "meizu-audio-route: $CARD bound and pinned (direct drive: RCV=ASP_RX1 375/3, SPK=ASP_RX2 409/3, stream=12740)"
 
 # r33 drift re-pin, r41 targets: pulseaudio applies UCM (which pins its
 # own numbers) once it claims the card and again on every profile
@@ -107,7 +107,7 @@ echo "meizu-audio-route: $CARD bound and pinned (direct drive: RCV=ASP_RX1 251/1
 i=0
 while [ $i -lt 20 ]; do
 	sleep 30
-	for pair in "RCV:251" "SPK:409"; do
+	for pair in "RCV:375" "SPK:409"; do
 		amp=${pair%%:*}
 		target=${pair#*:}
 		cur=$(amixer -c 0 cget "name=$amp Digital PCM Volume" 2>/dev/null \
@@ -116,7 +116,7 @@ while [ $i -lt 20 ]; do
 			amixer -c 0 cset "name=$amp Digital PCM Volume" "$target" >/dev/null \
 				|| echo "meizu-audio-route: FAILED re-pin $amp Digital"
 			if [ "$amp" = "RCV" ]; then
-				amixer -c 0 cset "name=RCV Analog PCM Volume" 1 >/dev/null \
+				amixer -c 0 cset "name=RCV Analog PCM Volume" 3 >/dev/null \
 					|| echo "meizu-audio-route: FAILED re-pin RCV Analog"
 			fi
 			echo "meizu-audio-route: re-pinned $amp (was $cur, target $target)"
