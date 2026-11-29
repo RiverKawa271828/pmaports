@@ -30,9 +30,6 @@ i=0
 while [ "$i" -lt 180 ]; do
 	echo 1 > /sys/bus/platform/drivers_autoprobe 2>/dev/null
 	echo 6e80000.pinctrl > /sys/bus/platform/drivers_probe 2>/dev/null
-	if [ ! -d /sys/bus/platform/drivers/tx_macro ]; then
-		modprobe snd_soc_lpass_tx_macro 2>/dev/null
-	fi
 	if [ ! -d /sys/bus/platform/drivers/va_macro ]; then
 		modprobe snd_soc_lpass_va_macro 2>/dev/null
 		n=0
@@ -41,8 +38,13 @@ while [ "$i" -lt 180 ]; do
 			n=$((n + 1))
 		done
 	fi
-	echo 6ae0000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
 	echo 6d44000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
+	if [ ! -d /sys/bus/platform/drivers/tx_macro ]; then
+		modprobe snd_soc_lpass_tx_macro 2>/dev/null
+	fi
+	# 【r93：tx 宏必须在 va 之后探——其 fsgen clk = <&lpass_vamacro>（dtsi
+	# 显式依赖），先探必 defer ⇒ 卡绑定时缺组件（11-30 boot 实证）】
+	echo 6ae0000.codec > /sys/bus/platform/drivers_probe 2>/dev/null
 	echo sound > /sys/bus/platform/drivers_probe 2>/dev/null
 	if [ -d /proc/asound/MEIZU20 ]; then
 		echo "meizu-sndcard-bind: card MEIZU20 attached (round $i)"
