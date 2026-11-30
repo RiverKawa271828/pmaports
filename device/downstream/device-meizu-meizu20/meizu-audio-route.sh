@@ -88,7 +88,7 @@ for c in \
 	'RCV Analog PCM Volume:3' \
 	'MultiMedia3 Mixer TX_CODEC_DMA_TX_3:on,off' \
 	'VA_AIF1_CAP Mixer DEC0:on' \
-	'VA DMIC MUX0:1' \
+	'VA DMIC MUX0:2' \
 	'VA DEC0 MUX:0'
 do
 	name=${c%%:*}
