@@ -69,3 +69,12 @@ disable mm-dial.service
 # r90 (2026-11-28): flashlight quicksetting mirror - plasma writes the dead
 # pm8550 node, this daemon mirrors it onto the real SY7808 torch LEDs.
 enable meizu-torch-mirror.service
+# r94 (2026-11-30): GNSS. The SM8550 LOC engine is AFW-gated and NMEA-less, so
+# the generic modem-gnss setup (engine lock + NMEA types) cannot drive it; a
+# dedicated daemon registers as an Android-framework client, injects XTRA and
+# feeds NMEA to geoclue's network-nmea socket. gnss-share (no /dev/gnss0 on
+# this device) would squat on the same socket path.
+enable meizu-gnss.service
+enable meizu-gnss-xtra.timer
+disable modem-gnss.service
+disable gnss-share.service

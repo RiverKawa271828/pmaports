@@ -1,0 +1,9 @@
+[Unit]
+Description=Fetch Qualcomm XTRA predicted orbits for GNSS
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=meizu-gnss
+ExecStart=/bin/sh -c 'curl -fsS --max-time 90 -o /var/lib/meizu-gnss/xtra3grc.bin.new http://xtra1.gpsonextra.net/xtra3grc.bin && mv /var/lib/meizu-gnss/xtra3grc.bin.new /var/lib/meizu-gnss/xtra3grc.bin'
