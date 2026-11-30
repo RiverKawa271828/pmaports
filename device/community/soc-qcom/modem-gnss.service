@@ -6,13 +6,19 @@ Description=Qualcomm GNSS Modem Setup
 # a ConditionPathExists= on...
 After=ModemManager.service
 Requires=ModemManager.service
-# Give up after 5 minutes
-StartLimitInterval=300
+# Give up after 5 minutes.
+# NOTE: the old spellings StartLimitInterval=/StartLimitBurst= are ignored by
+# systemd >= 230 (they live in [Unit] but only the *Sec variants are parsed
+# there), which silently disabled this limit and let the unit loop forever.
+StartLimitIntervalSec=300
 StartLimitBurst=10
 
 [Service]
-ExecStart=qmicli -d qrtr://0 --loc-set-engine-lock=mt
-ExecStart=qmicli -d qrtr://0 --loc-set-nmea-types=all
+# Both steps are best effort: newer NMEA-less engines answer "NotSupported"
+# (QMI error 94) to the NMEA-type configuration, and that must not turn this
+# oneshot into a restart loop.
+ExecStart=-qmicli -d qrtr://0 --loc-set-engine-lock=mt
+ExecStart=-qmicli -d qrtr://0 --loc-set-nmea-types=all
 Type=oneshot
 # Apparently starting after MM isn't always enough time for the location service
 # to be up
