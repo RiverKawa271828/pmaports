@@ -1,5 +1,5 @@
 --- a/src/mm-shared-qmi.c	2025-11-25 13:58:16.000000000 +0800
-+++ b/src/mm-shared-qmi.c	2026-11-30 22:54:45.560476803 +0800
++++ b/src/mm-shared-qmi.c	2026-11-30 23:09:20.939232024 +0800
 @@ -16,6 +16,7 @@
  
  #include <config.h>
@@ -346,3 +346,40 @@
          return;
      }
  
+@@ -6510,6 +6684,18 @@
+     return (MMModemLocationSource)value;
+ }
+ 
++static void location_load_capabilities (MMIfaceModemLocation *self, GTask *task);
++
++static gboolean
++caps_retry_cb (gpointer user_data)
++{
++    GTask *task = user_data;
++
++    location_load_capabilities (g_task_get_source_object (task), task);
++    g_object_unref (task);
++    return G_SOURCE_REMOVE;
++}
++
+ static void
+ parent_load_capabilities_ready (MMIfaceModemLocation *self,
+                                 GAsyncResult         *res,
+@@ -6537,6 +6723,17 @@
+                     MM_MODEM_LOCATION_SOURCE_GPS_RAW |
+                     MM_MODEM_LOCATION_SOURCE_AGPS_MSA |
+                     MM_MODEM_LOCATION_SOURCE_AGPS_MSB);
++    else {
++        /* Cold boot: MM may query capabilities before the QMI client setup has
++         * allocated the LOC client (the modem's QRTR node can come up late).
++         * Retry instead of permanently reporting "no GPS". */
++        guint retries = GPOINTER_TO_UINT (g_object_get_data (G_OBJECT (task), "caps-retries"));
++        if (retries < 12) {
++            g_object_set_data (G_OBJECT (task), "caps-retries", GUINT_TO_POINTER (retries + 1));
++            g_timeout_add_seconds (5, caps_retry_cb, g_object_ref (task));
++            return;
++        }
++    }
+ 
+     /* So we're done, complete */
+     g_task_return_int (task, sources);

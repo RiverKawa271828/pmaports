@@ -73,6 +73,7 @@ enable meizu-torch-mirror.service
 # ModemManager carries the downstream AFW/position-report patch (temp/modemmanager)
 # and serves geoclue through its standard modem-gps source. The generic
 # modem-gnss setup cannot drive this engine; gnss-share has no /dev/gnss0 here.
+enable meizu-gnss-qrtr-wait.service
 enable meizu-gnss-xtra.timer
 disable modem-gnss.service
 disable gnss-share.service

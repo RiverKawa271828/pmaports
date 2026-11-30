@@ -25,7 +25,7 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=96
+pkgrel=97
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -499,6 +499,7 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu-torch-mirror.sh
 	meizu-torch-mirror.service
 	meizu-gnss-xtra.c
+	meizu-gnss-qrtr-wait.service
 	meizu-gnss-xtra.service
 	meizu-gnss-xtra.timer
 	meizu20-gnss.conf
@@ -748,6 +749,8 @@ package() {
 	# (Linux has no upstream equivalent of Android's xtra-daemon).
 	install -Dm755 "$srcdir"/meizu-gnss-xtra \
 		"$pkgdir"/usr/libexec/meizu20/meizu-gnss-xtra
+	install -Dm644 "$srcdir"/meizu-gnss-qrtr-wait.service \
+		"$pkgdir"/usr/lib/systemd/system/meizu-gnss-qrtr-wait.service
 	install -Dm644 "$srcdir"/meizu-gnss-xtra.service \
 		"$pkgdir"/usr/lib/systemd/system/meizu-gnss-xtra.service
 	install -Dm644 "$srcdir"/meizu-gnss-xtra.timer \
@@ -791,7 +794,7 @@ aa684e2cb113d7abe78b45935d52b9bf38b0660198ae43be3ad4d7176f4ad7eaa9ad974a574bb2af
 1cfbc57174ea14cc0771dba916343bc41a703d046e3be38bad893eb71539ecf58c18108fba2bdf7fcea461d0d934b38dcb4161816984bce5fbb84e4eeaf281ca  70-meizu20-vibra.rules
 c33bd7cb8e0054144701c76db456c64c92f3631dabfd481a9ad47319a8edd868302514b2c692d2050d25c4cf4df34f82df5d1a7994436a591cc185e8ee7400b1  qbootctl-meizu.service
 c979e37311a45a64500f7b405f6f78ccbf718eadc3f9b9444e654ec204d6d7a009b04aa3c9d38c40e8221dbe886e105018c70d9418cf12e88a51af7622f4c944  71-meizu20-fastrpc-rootpd.rules
-504dc017513d8f2d152792d7efd86f399602d08287178b73eaf0b8129d48139e7e6967b78ca7a5cfd9cd7da91926d740c72bafaf0f737af369395efc258e880a  80-device-meizu-meizu20.preset
+13268938c5f376d5a9e7e6577dba6bba4383e5f9595c7bc9f9b5f6f366fb5878f4d76c5b06bfbbff0ad5961bd7e97df45767464f9e6bf0b02ab7a594f6f10550  80-device-meizu-meizu20.preset
 6386e9dc7f9dbfa83abd81bd4786c39c365f0dd91cf5ec85d601c23860840da15026ea5e741cfcc7682b42e08e89f886fdbcee641358077d5e527a7293c7fe57  meizu-touch-load.sh
 48ef95afe39a985a923e786813bd822bd08afdf1702edb32f3ae25962bd92069ba3d4f65564aabf67e894bd296b59998035518fa7c75b56df8a138ad15a2e9a1  meizu-amps-load.sh
 c1ca27a3f131ab18a8f1acaaeb52538648a562f50f6b94b954e782c02acaeb3e835b6fd6992e0a8c2b61783df388e8e4cb5dfa930557b51294ba7b6dd76451bc  meizu-audio-load.sh
@@ -862,6 +865,7 @@ b5669206e6fea637c770351e8f2de2e9325a5541fab86e9f2f314118b8fef3dbfc266f3e78ea9c1d
 7cd00a1f1676683be4ad8bfa77d0c0af602eb44b1a0dcf4ec3ddb92cf3b7153120431b76496d99fe2451163b430b2c3c2681c93ee18bfde8daedd1cfaf7dc3da  meizu-torch-mirror.sh
 76f57b41189c0137844002078bbeb710547d1ce187683470e841ebaeb093740692d55335c38dc9187820f8be231b33f4b15c7a1cc8dc953f300f1f7fb612bb52  meizu-torch-mirror.service
 b7e623d6332a909a5e19f15177b3cf92e64e9d60f779a7a5ba4956a3b19a92ca891a71514bd2f549c05e53aec70884cba872d1a3f4af4dbe15dbfe89d138d860  meizu-gnss-xtra.c
+5f32adc6c690167baf3a49467ff923505cdbdf146d8eb009df96ec891d1ef555b10d78f9fa3350087780952a949b898c5d9b77056fc72430d343d1d253c8a592  meizu-gnss-qrtr-wait.service
 f404181990492046fbd5bf63328829ba5783106190d0eaa31d53b5097307df76a9b2661ffa93475a81765069248378c49bafb490a45e046f3a6e04e097514b7a  meizu-gnss-xtra.service
 c3e113e000434023369e7aea4efecaec03e7d3a8f88117d03a6f8b93038018699eace7f2234aec7ee7e9644cb6dac81a616fad2c8e2afc703a785b72e3a2ba81  meizu-gnss-xtra.timer
 5dc53b91982133aeca9ada87d7c827671e2c30544220389f5463e3030b77f9699a3176aef1f9d551e8e11e206b8ff1b6622c231bdecc50c5a7d554c132b863bc  meizu20-gnss.conf
