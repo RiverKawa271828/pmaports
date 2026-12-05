@@ -169,8 +169,13 @@ cal_amp() {	# $1 amp, $2 CAL_R bytes, $3 CAL_CHECKSUM bytes,
 		dsp_cset "$amp" CAL_CHECKSUM "$3" || return 1
 		amixer -c 0 cset "name=$amp DSP1 Preload Switch" 1 >/dev/null 2>&1
 	else
-		# S1 kernel path: cache write then force the boot now (PA is
-		# still parked/idle at this point in boot), kernel applies.
+		# S1 kernel path: cache write (kernel applies at every boot),
+		# then force the boot.  The CSPL init/select only completes
+		# with the amp POWERED (it measures VMON/IMON during init) -
+		# an unpowered boot leaves the protection inert (SEL=0,
+		# telemetry disabled, observed 12-05).  So after the boot we
+		# power the graph with a short silent pulse via PA (stock
+		# shape: calibration + path enable happen together).
 		dsp_set_cal "$amp" "$4" "$5" || return 1
 		amixer -c 0 cset "name=$amp DSP1 Preload Switch" 1 >/dev/null 2>&1
 	fi
@@ -182,19 +187,34 @@ cal_amp() {	# $1 amp, $2 CAL_R bytes, $3 CAL_CHECKSUM bytes,
 			dsp_is "$amp" CAL_R_SELECTED "$2"
 	}
 
+	powered_pulse() {	# 0.6s silence: powers the DAPM graph so the
+				# CSPL init (Re/ambient measurement) completes
+		python3 -c "
+import array
+sr=48000; a=array.array(\"h\")
+for i in range(sr*3 // 5):
+    a.append(0); a.append(0)
+open(\"/tmp/nura-silence.raw\",\"wb\").write(a.tobytes())
+" 2>/dev/null || return 0
+		su -s /bin/sh user -c "XDG_RUNTIME_DIR=/run/user/10000 pacat --playback --format=s16le --rate=48000 --channels=2 --device=meizu-spk /tmp/nura-silence.raw" >/dev/null 2>&1
+		rm -f /tmp/nura-silence.raw
+	}
+
 	j=0
 	while [ $j -lt 20 ]; do
 		verify_amp && return 0
+		[ $j -eq 2 ] && powered_pulse
 		j=$((j + 1))
 		sleep 1
 	done
 
-	# already-booted amp: Preload 1 was a no-op, so the fresh cache never
-	# got applied. One retry (card §0.7): park, settle, boot again.
+	# already-booted / unpowered-init amp: park, settle, boot again, and
+	# this time complete the init under power. One retry (card §0.7).
 	echo "meizu-audio-route: $amp verify failed - retry with forced reboot"
 	amixer -c 0 cset "name=$amp DSP1 Preload Switch" 0 >/dev/null 2>&1
 	sleep 3
 	amixer -c 0 cset "name=$amp DSP1 Preload Switch" 1 >/dev/null 2>&1
+	powered_pulse
 	j=0
 	while [ $j -lt 20 ]; do
 		verify_amp && return 0
