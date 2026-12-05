@@ -233,12 +233,16 @@ cal_amp() {	# $1 amp, $2 CAL_R bytes, $3 CAL_CHECKSUM bytes,
 			dsp_is "$amp" CAL_R_SELECTED "$1"
 	}
 
-	powered_pulse() {	# 0.6s silence: powers the DAPM graph so the
-				# CSPL init (Re/ambient measurement) completes
+	powered_pulse() {	# 3s silence: powers the DAPM graph so the CSPL
+				# init (Re/ambient measurement) completes.  r106:
+				# was 0.6s - the DSP boot eats ~0.4s of it and the
+				# init regularly missed the powered window (GLOBAL_EN
+				# dropped mid-init, SEL stayed 0; every cold-boot
+				# attempt failed while XM itself was correct).
 		python3 -c "
 import array
 sr=48000; a=array.array(\"h\")
-for i in range(sr*3 // 5):
+for i in range(sr * 3):
     a.append(0); a.append(0)
 open(\"/tmp/nura-silence.raw\",\"wb\").write(a.tobytes())
 " 2>/dev/null || return 0
