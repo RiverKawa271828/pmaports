@@ -274,8 +274,25 @@ open(\"/tmp/nura-silence.raw\",\"wb\").write(a.tobytes())
 	return 1
 }
 
-if cal_amp "SPK" "0x00,0x00,0x25,0x7f" "0x00,0x00,0x25,0x80" 9599 9600 &&
-   cal_amp "RCV" "0x00,0x00,0x21,0xb2" "0x00,0x00,0x21,0xb3" 8626 8627; then
+# r104 cold-boot reality: this unit runs Before=plasma, so pulseaudio (and
+# with it the powered_pulse player) is usually NOT up at the first attempt -
+# the honest verify then fails where the old blind verify "passed".  Retry
+# the calibration pair with a bounded budget: PA comes up ~90s into the
+# boot, and the first successful pulse completes CSPL init for real.
+ok=0
+n=0
+while [ "$n" -lt 6 ]; do
+	if cal_amp "SPK" "0x00,0x00,0x25,0x7f" "0x00,0x00,0x25,0x80" 9599 9600 &&
+	   cal_amp "RCV" "0x00,0x00,0x21,0xb2" "0x00,0x00,0x21,0xb3" 8626 8627; then
+		ok=1
+		break
+	fi
+	n=$((n + 1))
+	echo "meizu-audio-route: calibration attempt $n failed (pulseaudio up yet?) - retry in 45s"
+	sleep 45
+done
+
+if [ "$ok" = 1 ]; then
 	amixer -c 0 cset "name=SPK DACPCM Source" DSP_TX1 >/dev/null 2>&1
 	amixer -c 0 cset "name=RCV DACPCM Source" DSP_TX1 >/dev/null 2>&1
 	echo "meizu-audio-route: CSPL protection RUNNING (CAL_R SPK 9599 / RCV 8626), DACPCM=DSP_TX1"
