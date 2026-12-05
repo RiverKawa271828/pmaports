@@ -55,11 +55,17 @@
 #    checksum = CAL_R + 1 (kernel derives it on the CAL_R write too).
 #    Re-measure if the amps or speakers are ever replaced.
 #
-#    FAIL = STOP, NOT FALLBACK (12-04): if verification fails we log
-#    "DSP PATH FAILED", drop /run/nura-audio/dsp-path-failed and leave
-#    DACPCM untouched (its default is Zero = mute, never direct drive).
-#    Direct drive is a MANUAL diagnostic pin only - this script never
-#    auto-switches to it.
+#    r107 DACPCM IN THE DELIVERY PATH: CSPL init only completes when the
+#    DSP TX path is in the DAPM graph (DACPCM=DSP_TX1) - with the mux
+#    elsewhere a stream powers the amp but the CSPL init never finishes
+#    (SEL stays 0; "CSPL running" fast-switch lines are a stale RUNNING
+#    report, proven 12-06: pin DACPCM + one pulse = SEL 9599/8626).  The
+#    old "gate DACPCM on calibration success" design was self-defeating
+#    (the calibration itself cannot complete ungated) and left the
+#    power-on default ASP_RX2 = literal direct routing on failure, which
+#    the 12-04 verdict forbids.  DACPCM=DSP_TX1 is now pinned in the
+#    mixer loop: the delivery is always the protected DSP path, and a
+#    failed calibration still cannot fall back to direct drive.
 #
 #    Operating point (r44/r46 loudness round, user-tested): stream
 #    volume 12740 (slider 60% = flyme 100% cap), SPK Digital 409 /
@@ -153,6 +159,8 @@ for c in \
 	'RCV Analog PCM Volume:3' \
 	'SPK DSP1 Firmware:Protection' \
 	'RCV DSP1 Firmware:Protection' \
+	'SPK DACPCM Source:DSP_TX1' \
+	'RCV DACPCM Source:DSP_TX1' \
 	'SPK DSP_RX1 Source:ASP_RX1' \
 	'SPK DSP_RX2 Source:ASP_RX2' \
 	'SPK DSP_RX3 Source:VMON' \
