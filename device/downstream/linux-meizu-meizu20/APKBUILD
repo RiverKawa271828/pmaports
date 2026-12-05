@@ -6,14 +6,22 @@
 # patch below. Local dev tree: meizu20-m1/m1-work/silime-linux (branch
 # meizu20-m2381-local); provenance snapshot: meizu20-m1/kernel/.
 #
-# Boot chain is NOT pmOS-standard: Mu-Silicium chainload (boot_b payload)
-# bare-jumps the kernel. Mu's delivery contract (see UfsDeviceInitDxe):
-# ramdisk field = RAW UNCOMPRESSED arm64 Image, dtb field = our DTB,
-# MZSF stamp at header offset 0x800 = sysfb_primary_display offset
-# (computed at pack time, never baked). Mu passes no initrd and no
-# cmdline, so CONFIG_CMDLINE_FORCE in the shipped config carries
-# root=/dev/sda22 (userdata, ext4) - when changing it, keep the device
-# package comment in sync.
+# Boot chain is NOT pmOS-standard: Mu-Silicium (boot_b payload) runs a
+# NuraBoot BDS that reads \nura\boot.conf from the ESP (recovery_a) and
+# hands the kernel its cmdline as LoadOptions plus the initramfs via
+# EFI_LOAD_FILE2 (2026-12-05 boot-chain upgrade; before that Mu bare-jumped
+# the Image with no initrd and no cmdline - see UfsDeviceInitDxe for the
+# raw Image/DTB/MZSF-stamp contract that still applies to boot_b packing).
+# CONFIG_CMDLINE below is the FALLBACK for boot paths that pass no
+# LoadOptions (the "rescue" boot.conf entry): neither CMDLINE_FORCE nor
+# CMDLINE_FROM_BOOTLOADER is set, so the EFI stub prefers LoadOptions
+# whenever they exist and only falls back to this built-in string
+# otherwise. It keeps root=/dev/sda22 (userdata, ext4) for that rescue
+# path; the main entry mounts root by UUID from boot.conf instead.
+# pmos.debug-shell was removed here (2026-12-06): with an initramfs
+# present it stops the pmOS initramfs in a debug shell instead of
+# mounting root. When changing this line, keep the device package
+# comment in sync.
 #
 # NOTE: this config is the on-device bring-up config (out-ml1b-gcc13)
 # minus the built-in initramfs (INITRAMFS_SOURCE cleared - the pmOS rootfs
@@ -24,7 +32,7 @@ maintainer="ri <ri@example.com>"
 _flavor="meizu-meizu20"
 pkgname=linux-$_flavor
 pkgver=7.3.0_rc6
-pkgrel=180
+pkgrel=181
 pkgdesc="Mainline kernel for Meizu 20 (SM8550)"
 arch="aarch64"
 _carch="arm64"
@@ -122,5 +130,5 @@ package() {
 
 sha512sums="
 f5b0433b4576914666b0d505bfa77bb4d17eb4f88ba53c7120caeeaed7b26a23a49b1e882d7c7e4c154a035ace226ae9025bf8bbecd42cf0830ee5ff359b52f4  linux-meizu-meizu20-fork-v7.3.0_rc6.tar.gz
-3b6e48991d6d7a9d4029280e3b36205c2e84fbe8f3290a07f3764bd0275d5154eaa0a9531c951dc5a74933463805b64b016d2c8df854ea69989aace6b6d7c6ea  config-meizu-meizu20.aarch64
+832299668c7c6f274dbe730b82618bff4ce1fd26c7c46d69802c0d0722c082ee98399108f0508c6752d9b69b0a10ab8117f02c5be39ff2b31f73543cc1c1fdb6  config-meizu-meizu20.aarch64
 "

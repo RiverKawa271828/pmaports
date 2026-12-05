@@ -1,16 +1,20 @@
 # Reference: <https://postmarketos.org/devicepkg>
 #
-# Meizu 20 (m2381, SM8550 / kalama). Boot chain (2026-09-27 现态):
-#   XBL -> ABL -> Mu-Silicium chainload (payload in boot_b) -> bare-jump
-#   mainline arm64 Image. Mu's delivery contract: boot_b Android boot
-#   image with ramdisk field = raw Image, dtb field = our DTB, MZSF stamp
-#   at header 0x800; no initrd / no cmdline passed.
+# Meizu 20 (m2381, SM8550 / kalama). Boot chain (2026-12-05 现态):
+#   XBL -> ABL -> Mu-Silicium (payload in boot_b, standard UEFI) ->
+#   NuraBoot BDS reads \nura\boot.conf from the ESP (recovery_a) and
+#   boots the entry: kernel cmdline as LoadOptions + initramfs via
+#   EFI_LOAD_FILE2, default entry auto-boots, volume-up = UEFI boot
+#   menu. Before 2026-12-05 Mu bare-jumped the Image with no initrd and
+#   no cmdline (raw Image in ramdisk field, our DTB in dtb field, MZSF
+#   stamp at header 0x800 - that packing contract still applies).
 #
 # root = userdata partition (sda22, ext4) flashed with the pmOS rootfs
-# image - pmOS standard posture for Android boot chain devices. The
-# kernel finds root via CONFIG_CMDLINE_FORCE (baked in
-# linux-meizu-meizu20's config: root=/dev/sda22) because nothing in this
-# chain can hand the kernel a cmdline or initramfs.
+# image - pmOS standard posture for Android boot chain devices. The main
+# boot.conf entry finds root via root=UUID (delivered by Mu); the
+# kernel's built-in CONFIG_CMDLINE (root=/dev/sda22, baked in
+# linux-meizu-meizu20's config) only serves the no-options "rescue"
+# boot.conf entry as fallback.
 #
 # boot_b assembly is external for now (meizu20-m1/tools/ packers +
 # handoff-stamp.py); deviceinfo_generate_bootimg is intentionally NOT
@@ -19,8 +23,10 @@
 # sandbox (hence flash_method="none").
 #
 # Current interactive channel: USB NCM gadget (18d1:4ee1, 172.16.42.1)
-# from the running rootfs; mkinitfs NCM+ssh takeover is blocked on Mu
-# gaining initrd delivery - do not remove this comment before that.
+# from the running rootfs. Mu gained initrd delivery (EFI_LOAD_FILE2) on
+# 2026-12-05, which unblocked the pmOS initramfs as a boot stage; an
+# NCM+ssh takeover inside mkinitfs remains unbuilt (the running-rootfs
+# NCM channel has been sufficient so far).
 maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
