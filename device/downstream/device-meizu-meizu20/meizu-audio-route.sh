@@ -272,5 +272,24 @@ while [ $i -lt 20 ]; do
 			echo "meizu-audio-route: DACPCM SENTINEL $amp was $cur - re-pinned DSP_TX1"
 		fi
 	done
+	# CAL_R_SELECTED sentinel (12-05 night: SEL decays back to the boot#1
+	# defaults after CSPL reinits - UPDATE_PARAM/stream events - even when
+	# route verified 9599 earlier in the same boot; wrong Re = over-eager
+	# limiting = quiet + bad sound).  Self-heal: re-run the calibration
+	# boot (retry path proved able to deliver SEL=9599) and re-verify.
+	for spec in "SPK:0x00,0x00,0x25,0x7f:0x00,0x00,0x25,0x80:9599:9600" \
+			"RCV:0x00,0x00,0x21,0xb2:0x00,0x00,0x21,0xb3:8626:8627"; do
+		amp=$(echo "$spec" | cut -d: -f1)
+		rbytes=$(echo "$spec" | cut -d: -f2-5)
+		cbytes=$(echo "$spec" | cut -d: -f6-9)
+		rdec=$(echo "$spec" | cut -d: -f10)
+		cdec=$(echo "$spec" | cut -d: -f11)
+		sel=$(amixer -c 0 cget "name=$amp DSP1 Protection cd CAL_R_SELECTED" 2>/dev/null \
+			| grep "^  : values")
+		if [ -n "$sel" ] && ! echo "$sel" | grep -q "values=$rbytes"; then
+			echo "meizu-audio-route: CAL SENTINEL $amp SEL decayed - re-running calibration"
+			cal_amp "$amp" "$rbytes" "$cbytes" "$rdec" "$cdec"
+		fi
+	done
 	i=$((i + 1))
 done
