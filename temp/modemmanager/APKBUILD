@@ -2,7 +2,7 @@
 maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=modemmanager
 pkgver=1.25.95_git20261130
-pkgrel=1
+pkgrel=2
 pkgdesc="ModemManager library"
 url="https://www.freedesktop.org/wiki/Software/ModemManager"
 arch="all"
@@ -11,6 +11,7 @@ license="GPL-2.0-or-later AND LGPL-2.1-or-later"
 depends="
 	dbus
 	libmm-glib=$pkgver-r$pkgrel
+	libqmi>1.38.0_git20261114
 	mobile-broadband-provider-info
 	polkit
 	"
@@ -45,6 +46,9 @@ subpackages="
 # Snapdragon GNSS support (Fairphone 6 / SM7635 patch, adapted to this libqmi).
 # Source = upstream 1.25.95 release tarball (the git archive URL on
 # gitlab.freedesktop.org is not anonymously fetchable from our build host).
+# libqmi floor (r2): the AFW patch calls set_client_string_id/set_client_type,
+# symbols absent from older snapshots (rootfs-baked 20261005 -> MM refuses to
+# start or START dies with QMI(46)); first libqmi carrying them = _git20261115.
 source="https://deb.debian.org/debian/pool/main/m/modemmanager/modemmanager_1.25.95.orig.tar.xz
 	$pkgname.rules
 	$pkgname.initd
