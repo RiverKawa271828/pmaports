@@ -14,8 +14,15 @@
 # (user systemd unit + preset). BeiDou piggyback: GnssCtl opens its own QMI
 # LOC client over QRTR and parses the "GNSS SV info" indication (0x25) for
 # per-constellation counts — needs libqmi with set_client_string_id, hence
-# the versioned libqmi floor in depends (older snapshots make the GUI die at
-# dynamic-link time).
+# r49 (2026-12-06): the BeiDou piggyback moved off libqmi entirely — the
+# "GNSS SV info" indication (0x25) only fires for clients registered with
+# the full 48-bit stock event mask, and libqmi's typed API writes that
+# 8-byte mask from a 32-bit enum, so the upper-word gate bits were
+# unreachable (measured 2026-12-06). The GUI now ships gui/svqmi.c, a
+# plain-C raw AF_QIPCRTR QMI LOC client (unique AFW identity "NURA" — MM
+# owns "MHAL" and same-name registrants starve), so libqmi-dev/libqrtr-glib
+# drop out of makedepends and the versioned libqmi floor drops out of
+# depends (it only existed because the GUI linked libqmi directly).
 #
 # Source layout (repo split, 2026-12-06, plan C): the canonical dev tree is
 # the independent repo github.com/RiverKawa271828/meizu20-tools. Every
@@ -34,17 +41,17 @@
 # fetches the pinned URL — no CI wiring needed.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=48
+pkgrel=49
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + pocket guard + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
 arch="aarch64"
 triggers="meizu20-tools.trigger=/usr/bin"
-depends="kirigami kirigami-addons libssc libqmi>1.38.0_git20261114"
+depends="kirigami kirigami-addons libssc"
 options="!check !archcheck !pmb:crossdirect"
-makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev libqmi-dev libqrtr-glib-dev"
+makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev"
 # ── release pin — script/release.sh in the source repo owns these two ──
-_rel=48
+_rel=49
 source="$pkgname-$pkgver-r$_rel.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/releases/download/v$pkgver-r$_rel/$pkgname-$pkgver-r$_rel.tar.gz"
 # Scratch redirect keeps the in-place aport dir safe when abuild runs
 # directly in the aport dir (device-side build path); URL sources download
@@ -65,12 +72,14 @@ build() {
 		$(pkg-config --cflags --libs gio-2.0)
 	# Qt GUI (links libssc for the raw mag+accel compass: the GUI
 	# itself opens the sensors, no helper daemon, no IIO/proxy layer;
-	# libqmi-glib + libqrtr-glib for the BeiDou SV-info piggyback)
+	# gui/svqmi.c = plain-C QRTR side-channel for the BeiDou SV-info
+	# piggyback, no libqmi — its typed API can't express the 48-bit
+	# stock event mask, see gui/svqmi.h)
 	/usr/lib/qt6/libexec/moc "$builddir"/gui/main.cpp -o "$builddir"/main.moc
 	g++ -O2 $CXXFLAGS -I"$builddir" "$builddir"/gui/main.cpp \
+		"$builddir"/gui/svqmi.c \
 		-o "$builddir"/ringlight-gui \
-		$(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6DBus libssc \
-			qmi-glib qrtr-glib)
+		$(pkg-config --cflags --libs Qt6Quick Qt6Qml Qt6DBus libssc)
 	# shake trigger (glib + libssc; libssc.pc Requires pulls qmi-glib)
 	gcc $CFLAGS -o "$builddir"/ringlight-sensor "$builddir"/src/ringlight-sensor.c \
 		$(pkg-config --cflags --libs libssc) -lm
@@ -126,5 +135,5 @@ package() {
 }
 
 sha512sums="
-dc7ce876c3e5b39bdae2bbf55bd00c0b0e830df6a0ec4021ae0d8553e20b7785906aa607f9751da171c5427fc11de61b2f8b7996b4784ec208337c9c40e006a6  meizu20-tools-0.2.0-r48.tar.gz
+188d03a141e8bbbdb1ab0e7fc65aab6ff26a9ef1dd049f217bed89d5d8be90209753e273c88ae6eb80adbc1871ba36a7e5312b1a16442bb6b47640ed765ceae5  meizu20-tools-0.2.0-r49.tar.gz
 "
