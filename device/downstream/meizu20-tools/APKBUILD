@@ -23,6 +23,12 @@
 # owns "MHAL" and same-name registrants starve), so libqmi-dev/libqrtr-glib
 # drop out of makedepends and the versioned libqmi floor drops out of
 # depends (it only existed because the GUI linked libqmi directly).
+# r50 (2026-12-06, packaging-only): ship gui/svqmi-test.c as
+# /usr/lib/ringlight/svqmi-test — headless harness running the same
+# svqmi.c protocol path the GUI uses, for device-side SV-gate
+# verification (LOC discovery + REG/OPMODE/START + per-constellation
+# SV stream). Source unchanged: the harness shipped in the r49 tarball
+# already (gui/svqmi-test.c @ tag v0.2.0-r49).
 #
 # Source layout (repo split, 2026-12-06, plan C): the canonical dev tree is
 # the independent repo github.com/RiverKawa271828/meizu20-tools. Every
@@ -41,7 +47,7 @@
 # fetches the pinned URL — no CI wiring needed.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=49
+pkgrel=50
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + pocket guard + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
@@ -83,6 +89,10 @@ build() {
 	# shake trigger (glib + libssc; libssc.pc Requires pulls qmi-glib)
 	gcc $CFLAGS -o "$builddir"/ringlight-sensor "$builddir"/src/ringlight-sensor.c \
 		$(pkg-config --cflags --libs libssc) -lm
+	# headless SV harness (pure C, zero deps): same svqmi.c protocol path
+	# as the GUI, printable evidence for device-side verification
+	gcc $CFLAGS -o "$builddir"/svqmi-test \
+		"$builddir"/gui/svqmi.c "$builddir"/gui/svqmi-test.c
 }
 
 package() {
@@ -130,6 +140,8 @@ package() {
 		"$pkgdir"/usr/share/polkit-1/actions/org.meizu20.tools.policy
 	install -Dm755 "$builddir"/led-helper \
 		"$pkgdir"/usr/lib/ringlight/led-helper
+	install -Dm755 "$builddir"/svqmi-test \
+		"$pkgdir"/usr/lib/ringlight/svqmi-test
 	install -Dm755 "$builddir"/meizu20-tools.trigger \
 		"$pkgdir"/usr/bin/meizu20-tools.trigger
 }
