@@ -28,9 +28,12 @@ if [ -w /sys/kernel/mm/transparent_hugepage/enabled ]; then
 fi
 
 # --- cpuidle governor ---
+# r113 裁决（A/B v3，拔线态 15min 长窗 ×2 臂，charge_counter 差分）：
+# menu 575.8mW vs teo 589.9mW——teo 反升 ~14mW（量化粒度边缘无显著优势）
+# → 维持 menu 默认，本分支只写保险（governor 已是 menu 时 no-op）。
 if [ -w /sys/devices/system/cpu/cpuidle/current_governor ]; then
-	echo teo > /sys/devices/system/cpu/cpuidle/current_governor 2>/dev/null \
-		&& log "cpuidle governor -> teo"
+	echo menu > /sys/devices/system/cpu/cpuidle/current_governor 2>/dev/null \
+		&& log "cpuidle governor -> menu (A/B v3 verdict)"
 fi
 
 # --- uclamp policy（session/background slice 建立时机不同步，逐项到账才收）---
