@@ -3,7 +3,11 @@ maintainer="Robert Mader <robert.mader@collabora.com>"
 pkgname=libcamera
 _pkgver=0.8.0
 pkgver=9999$_pkgver
-pkgrel=2
+pkgrel=3
+# r3 (2026-12-09): 砍 qcam/Qt 腿（本线设备只装 libcamera+libcamera-ipa，qcam 在
+# tools 同位仅 Qt 取景器无消费者；qt6-qttools-dev 把 93 件 qt6 全家拉进依赖闭包，
+# TUN 劣化期 DNS 瞬态错误 × 长传输 = 下载地狱）。tools() 的 cam/lc-compliance
+# 保留（非 Qt，相机取证脚本依赖 cam）。上游形状恢复 = 回滚本 fork 注记即可。
 pkgdesc="Linux camera framework"
 url="https://libcamera.org/"
 arch="all"
@@ -31,8 +35,6 @@ makedepends="
 	py3-sphinxcontrib-doxylink
 	py3-yaml
 	python3-dev
-	qt6-qtbase-dev
-	qt6-qttools-dev
 	yaml-dev
 	"
 subpackages="
@@ -44,7 +46,6 @@ subpackages="
 	$pkgname-v4l2
 	py3-$pkgname-pyc:pyc
 	py3-$pkgname:py3
-	qcam
 	"
 _tuning_files="
 	hi846.yaml
@@ -62,7 +63,6 @@ source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libc
 	0001-libcamera-software_isp-Allow-limiting-output-sizes.patch
 	0002-libcamera-Add-quad-Bayer-CFA-layout-support.patch
 	0003-dma_buf_allocator-Prefer-system-heap-before-CMA.patch
-	qcam.desktop
 	$_tuning_files
 	"
 builddir="$srcdir/$pkgname-v$_pkgver"
@@ -82,6 +82,7 @@ build() {
 		-Dv4l2=true \
 		-Dwerror=false \
 		-Ddocumentation=disabled \
+		-Dqcam=disabled \
 		. output
 	meson compile -C output
 }
@@ -92,7 +93,6 @@ check() {
 
 package() {
 	DESTDIR="$pkgdir" meson install --no-rebuild -C output
-	install -Dm644 -t "$pkgdir"/usr/share/applications "$srcdir"/qcam.desktop
 
 	# manual strip first..
 	scanelf --recursive \
@@ -126,13 +126,6 @@ ipa() {
 		install -Dm644 -t "$subpkgdir"/usr/share/libcamera/ipa/softisp \
 			"$srcdir"/"$_tuning_file"
 	done
-}
-
-qcam() {
-	depends=""
-	amove usr/bin/qcam
-
-	amove usr/share/applications/qcam.desktop
 }
 
 gstreamer() {
@@ -171,7 +164,6 @@ sha512sums="
 e255545cdc1d3d0e68fd40c504d2c2a24ec9a89de9e26842e05cc6046cf79615be87b0b9f80a3637b1f130c0404ff5e0f7df5136334b05c1d4e24e3290738223  0001-libcamera-software_isp-Allow-limiting-output-sizes.patch
 7918e3e2eed6ea6413936c30c88b752ba7c2da568c75236b2f5740e311b7b16fc6b4cc21413f4751af252843d0b98ad45ca41033e65686a9e9cdfa8d05f467c2  0002-libcamera-Add-quad-Bayer-CFA-layout-support.patch
 	bfb884b7f01a5162da55936ad91bc35ac064d395d29c0edd3eed25e0a31cd31e1df630c206e96922c7a86e529420565ce18d9cd3ec09f4bac3a6b19db8e8e7ce  0003-dma_buf_allocator-Prefer-system-heap-before-CMA.patch
-22167a4eceb6d1b40b0b7c45fdf116c71684f5340de7f767535cb8e160ad9d2ae0f00cb3d461f73a344520a48a4641cf46226841d78bee06bfbfd2a91337f754  qcam.desktop
 926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  hi846.yaml
 4942edd551dcf51630246f71e600c17760d3574d5d45e5530d6cfeefe2c9ab1a812fbe220f8e89d92e19a499c592b2507c801ca4eb74cd15fcecb60bff5c650b  imx355.yaml
 285c6d0d712df341c0117c3762ddc139f53f44e6be36c3388d1a62696429175e2916f392163131e21f410c3676f02f5d125f375171f45f8d82ad278aa5076c62  imx363.yaml
