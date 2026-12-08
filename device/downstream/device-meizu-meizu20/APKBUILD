@@ -31,7 +31,20 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=108
+pkgrel=112
+# r110 (2026-12-09, r109 上机勘误两连): ①zram 改序——comp_algorithm 只能在
+# disksize=0 时改，正序 = reset→算法→disksize（r109 先 disksize 后算法 = 必败，
+# 应急回挂 swap 无损）；②uclamp applied 短路逻辑修正——session/background
+# slice 建立时机不同步（background 晚 ~秒级），改为逐项目标到账 + 未到账重试
+# 6×5s（r109 实测 session.min=15 落地而 background.max 漏写）。
+# r109 (2026-12-09, 功耗软配置落地轮): meizu-power-config.service（graphical
+# 之后 oneshot，全部运行时 sysfs/cgroupfs 写，零内核风险）——THP always→madvise
+# / cpuidle menu→teo（r109 A/B 待验收，反证一行翻回）/ uclamp 策略
+# （session.slice[kwin+pipewire] uclamp.min=15 适度地板；background.slice
+# uclamp.max=50 压顶 + meizu-background-a510.conf drop-in 钉 A510=cpu0-2，
+# systemd 原生 AllowedCPUs 自动挂 cpuset controller）/ zram lzo-rle→lz4
+# （12GB RAM swap 罕用，时延优先；回挂失败仅记档不折腾）。挂点
+# After=plasma-mobile（session.slice 由 kwin 首用户单元创建）+ 脚本内重试环。
 # r108 (2026-12-08, 开机提速轮): SIM/蜂窝彻底后台化（用户 12-08 重申原则：
 # SIM 不阻塞进桌面）。#183 实测内核 2.9s / 到桌面 2m41s，真凶 =
 # cell-mm-rescue（WantedBy=multi-user 的 oneshot 未完成 = target 不到达；
@@ -510,6 +523,9 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu20-retire-mmdial.conf
 	meizu20-retire-wfi.conf
 	meizu20-retire-mmrescue.conf
+	meizu-power-config.sh
+	meizu-power-config.service
+	meizu-background-a510.conf
 	meizu20-dma-heap.conf
 	meizu20-sensors-tempjson.conf
 	00-nura-qrtr-unmanaged.conf
@@ -749,6 +765,13 @@ package() {
 		"$pkgdir"/usr/lib/meizu20/cell-mm-rescue.sh
 	install -Dm644 "$srcdir/cell-mm-rescue.service" \
 		"$pkgdir"/usr/lib/systemd/system/cell-mm-rescue.service
+	# r109: 功耗软配置 oneshot（graphical 后）+ user 管理器 background.slice 钉 A510 drop-in
+	install -Dm755 "$srcdir/meizu-power-config.sh" \
+		"$pkgdir"/usr/lib/meizu20/meizu-power-config.sh
+	install -Dm644 "$srcdir/meizu-power-config.service" \
+		"$pkgdir"/usr/lib/systemd/system/meizu-power-config.service
+	install -Dm644 "$srcdir/meizu-background-a510.conf" \
+		"$pkgdir"/usr/lib/systemd/user/background.slice.d/50-meizu-power.conf
 	# r82: resolved FallbackDNS compromise for the carrier-DNS push gap (r81 note)
 	install -Dm644 "$srcdir/meizu20-resolved-fallback.conf" \
 		"$pkgdir"/usr/lib/systemd/resolved.conf.d/meizu20-fallback-dns.conf
@@ -813,7 +836,7 @@ aa684e2cb113d7abe78b45935d52b9bf38b0660198ae43be3ad4d7176f4ad7eaa9ad974a574bb2af
 1cfbc57174ea14cc0771dba916343bc41a703d046e3be38bad893eb71539ecf58c18108fba2bdf7fcea461d0d934b38dcb4161816984bce5fbb84e4eeaf281ca  70-meizu20-vibra.rules
 c33bd7cb8e0054144701c76db456c64c92f3631dabfd481a9ad47319a8edd868302514b2c692d2050d25c4cf4df34f82df5d1a7994436a591cc185e8ee7400b1  qbootctl-meizu.service
 c979e37311a45a64500f7b405f6f78ccbf718eadc3f9b9444e654ec204d6d7a009b04aa3c9d38c40e8221dbe886e105018c70d9418cf12e88a51af7622f4c944  71-meizu20-fastrpc-rootpd.rules
-13268938c5f376d5a9e7e6577dba6bba4383e5f9595c7bc9f9b5f6f366fb5878f4d76c5b06bfbbff0ad5961bd7e97df45767464f9e6bf0b02ab7a594f6f10550  80-device-meizu-meizu20.preset
+148b91a5c67811343b7500aa1639999edc4c6659e22621a4f24c016065ba81cadb0fd8669acf5b23cca4dd8af2d465c824ab1520e63a6a9ca3ee90085dc547f2  80-device-meizu-meizu20.preset
 6386e9dc7f9dbfa83abd81bd4786c39c365f0dd91cf5ec85d601c23860840da15026ea5e741cfcc7682b42e08e89f886fdbcee641358077d5e527a7293c7fe57  meizu-touch-load.sh
 48ef95afe39a985a923e786813bd822bd08afdf1702edb32f3ae25962bd92069ba3d4f65564aabf67e894bd296b59998035518fa7c75b56df8a138ad15a2e9a1  meizu-amps-load.sh
 c1ca27a3f131ab18a8f1acaaeb52538648a562f50f6b94b954e782c02acaeb3e835b6fd6992e0a8c2b61783df388e8e4cb5dfa930557b51294ba7b6dd76451bc  meizu-audio-load.sh
@@ -877,6 +900,9 @@ d987fd43595210047d4f9143e33b6b3f08cef572369afbbc1be309108e140a15946210e43332a2a1
 55843c5acbfa966b80eebd09436d2a3e8537d70f354db967e4b7ca335068ac708314bbcf4f2765f3b50726f6e2e0de610c8339dd48b4133bc8c5f4e65dd025ed  meizu20-retire-mmdial.conf
 122c6b07f992210cf4732862353dc0febb84988e30a5f1340fbb86da29f6558876ddbeaed280b0e81a90907897f1f0019b4d9579e46e5afa7ef83327923e5e78  meizu20-retire-wfi.conf
 384c3b2b4043e33a1a7f81ac27eb90aa2e0b959253aa3d171e157470ab3b855506a4d7f261e1d68b484b1d9822098acb50824f1ae0c16ba4f2f93d1d0c9d4b50  meizu20-retire-mmrescue.conf
+ed914080a35539c00652b845e8f2d2967527f91b448793885b492f1dddff13384b7fb5f5e09e37768a41c33afa28170af7a8a28103b5a4d7e8b42f605c0abd5c  meizu-power-config.sh
+4b52aef7fae6eb2665c778f9a922c75a02f29c5f38c287f18a444e09340b274e2e541f023b625be5d32549c4360fb8d70dfa0d6a10c6fc293c37ea8f4c5f2e8e  meizu-power-config.service
+f56bae21485fb2a174d5fad5373a069ea2965b1982de34bfe9ad9a253b32b56b127c28270529509aed2fbd0ae8a8f283e615118390f8752086fc08d48fe4e673  meizu-background-a510.conf
 82c4ece11598800068fe902cfd04bd9ab7c5ea9146a623fc0fe7bfd914e47c8ff15a026302d34e8d6976b952d732c7d6cac242a82597e624bca9e007291ff6ea  meizu20-dma-heap.conf
 93733153b93ad2d1149f26841978e38360189a29565899d24c578e91e99192d99c0add9a25697ce32db418c8bb1269db1f19c7a1f6c736da215be0f5b174abc5  meizu20-sensors-tempjson.conf
 2a19289ecec6ef5c6f7de694b96bcc2664d09cae9597daf8f08446bdf9f83d4e4e5b28bcd073b0f42f55ad64cad397244d00da42758bf0c54c05dec4bbe07eda  00-nura-qrtr-unmanaged.conf

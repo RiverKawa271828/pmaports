@@ -69,6 +69,9 @@ disable mm-dial.service
 # r90 (2026-11-28): flashlight quicksetting mirror - plasma writes the dead
 # pm8550 node, this daemon mirrors it onto the real SY7808 torch LEDs.
 enable meizu-torch-mirror.service
+# r109 (2026-12-09): 功耗软配置 oneshot（THP madvise / cpuidle teo / uclamp /
+# zram lz4——全运行时写，零内核风险；详见 unit 与脚本头注）。
+enable meizu-power-config.service
 # r94/r96 (2026-11-30): GNSS. The SM8550 LOC engine is AFW-gated and NMEA-less;
 # ModemManager carries the downstream AFW/position-report patch (temp/modemmanager)
 # and serves geoclue through its standard modem-gps source. The generic
