@@ -13,26 +13,26 @@
 # the Image with no initrd and no cmdline - see UfsDeviceInitDxe for the
 # raw Image/DTB/MZSF-stamp contract that still applies to boot_b packing).
 # CONFIG_CMDLINE below is the FALLBACK for boot paths that pass no
-# LoadOptions (the "rescue" boot.conf entry): neither CMDLINE_FORCE nor
-# CMDLINE_FROM_BOOTLOADER is set, so the EFI stub prefers LoadOptions
-# whenever they exist and only falls back to this built-in string
-# otherwise. It keeps root=/dev/sda22 (userdata, ext4) for that rescue
-# path; the main entry mounts root by UUID from boot.conf instead.
+# LoadOptions (the "rescue" boot.conf entry): CONFIG_CMDLINE_FROM_BOOTLOADER=y
+# (and CMDLINE_FORCE unset), so the EFI stub prefers LoadOptions whenever they
+# exist and falls back to this built-in string otherwise. It keeps
+# root=/dev/sda22 (userdata, ext4) for that rescue path; the main entry mounts
+# root by UUID from boot.conf instead.
 # pmos.debug-shell was removed here (2026-12-06): with an initramfs
 # present it stops the pmOS initramfs in a debug shell instead of
 # mounting root. When changing this line, keep the device package
 # comment in sync.
 #
-# NOTE: this config is the on-device bring-up config (out-ml1b-gcc13)
-# minus the built-in initramfs (INITRAMFS_SOURCE cleared - the pmOS rootfs
-# replaces it; the mz-init rescue initramfs was baked at kernel build time
-# before) and with the pmOS root= cmdline. Re-validation on device is
-# mandatory for every rebuild until first stable pmOS boot.
+# Specialized SM8550/Meizu 20 config (2026-12-08): trimmed to ARCH_QCOM +
+# SM8550/m2381 hardware whitelist + generic mobile/container/peripheral
+# ecosystem (binderfs/namespaces/cgroups/netfilter/zram/erofs/USB/HID) +
+# EAS/UCLAMP + RCU_LAZY/TEO/MGLRU/UDMABUF/NTSYNC/zstd-compressed modules;
+# DEBUG_INFO disabled and build/package narrowed to single DTB + single Image.
 maintainer="ri <ri@example.com>"
 _flavor="meizu-meizu20"
 pkgname=linux-$_flavor
 pkgver=7.3.0_rc6
-pkgrel=181
+pkgrel=182
 pkgdesc="Mainline kernel for Meizu 20 (SM8550)"
 arch="aarch64"
 _carch="arm64"
@@ -50,7 +50,6 @@ makedepends="
 	llvm
 	openssl-dev
 	perl
-	postmarketos-installkernel
 	python3
 	zstd
 	"
@@ -85,40 +84,36 @@ prepare() {
 build() {
 	unset LDFLAGS
 	make ARCH="$_carch" LLVM=1 \
-		KBUILD_BUILD_VERSION="$((pkgrel + 1 ))-$_flavor"
+		KBUILD_BUILD_VERSION="$((pkgrel + 1 ))-$_flavor" \
+		Image vmlinuz.efi modules qcom/sm8550-meizu-20.dtb
 }
 
 package() {
-	# plain `install` (not zinstall): the Mu chain needs the raw
-	# uncompressed Image, not Image.gz
-	make modules_install dtbs_install install \
+	make modules_install \
 		ARCH="$_carch" \
 		LLVM=1 \
-		INSTALL_PATH="$pkgdir"/boot \
 		INSTALL_MOD_PATH="$pkgdir"/usr \
-		INSTALL_MOD_STRIP=1 \
-		INSTALL_DTBS_PATH="$pkgdir"/boot/dtbs-tmp
+		INSTALL_MOD_STRIP=1
 
-	mkdir -p "$pkgdir"/boot/dtbs/qcom
-	cp -r "$pkgdir"/boot/dtbs-tmp/qcom/sm8550-meizu-20.dtb \
-		"$pkgdir"/boot/dtbs/qcom/
-	rm -rf "$pkgdir"/boot/dtbs-tmp
+	# Single-DTB install (avoids compiling/installing 1,400+ unrelated DTBs)
+	install -Dm644 "$builddir"/arch/arm64/boot/dts/qcom/sm8550-meizu-20.dtb \
+		"$pkgdir"/boot/dtbs/qcom/sm8550-meizu-20.dtb
 
-	# pmOS convention: boot/vmlinuz = the raw arm64 Image
-	# (arm64 install.sh names it vmlinux-$ver)
-	for f in "$pkgdir"/boot/vmlinux-*; do
-		[ -e "$f" ] || continue
-		cp "$f" "$pkgdir"/boot/vmlinuz
-	done
+	# pmOS/Mu convention: boot/vmlinuz = raw uncompressed arm64 Image (single copy;
+	# installing directly avoids installkernel duplicating vmlinux-$ver + System.map)
+	install -Dm644 "$builddir"/arch/arm64/boot/Image \
+		"$pkgdir"/boot/vmlinuz
 
-	# ESP/EFI-stub delivery: also ship the zboot PE (CONFIG_EFI_ZBOOT=y),
-	# self-decompressing ~15MB BOOTAA64.EFI for the mars UEFI chain
-	if [ -f "$builddir"/arch/arm64/boot/vmlinuz.efi ]; then
-		cp "$builddir"/arch/arm64/boot/vmlinuz.efi \
-			"$pkgdir"/boot/vmlinuz-efi
-	fi
+	# ESP/EFI-stub delivery: self-decompressing zboot PE (CONFIG_EFI_ZBOOT=y)
+	install -Dm644 "$builddir"/arch/arm64/boot/vmlinuz.efi \
+		"$pkgdir"/boot/vmlinuz-efi
 
-	rm -f "$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
+	# Used by build-esp.sh to mirror CONFIG_CMDLINE into boot.conf
+	install -Dm644 "$builddir"/.config \
+		"$pkgdir"/boot/config
+
+	rm -f "$pkgdir"/usr/lib/modules/*/build "$pkgdir"/usr/lib/modules/*/source \
+		"$pkgdir"/lib/modules/*/build "$pkgdir"/lib/modules/*/source
 
 	install -D "$builddir"/include/config/kernel.release \
 		"$pkgdir"/usr/share/kernel/$_flavor/kernel.release
@@ -129,6 +124,6 @@ package() {
 }
 
 sha512sums="
-f5b0433b4576914666b0d505bfa77bb4d17eb4f88ba53c7120caeeaed7b26a23a49b1e882d7c7e4c154a035ace226ae9025bf8bbecd42cf0830ee5ff359b52f4  linux-meizu-meizu20-fork-v7.3.0_rc6.tar.gz
-832299668c7c6f274dbe730b82618bff4ce1fd26c7c46d69802c0d0722c082ee98399108f0508c6752d9b69b0a10ab8117f02c5be39ff2b31f73543cc1c1fdb6  config-meizu-meizu20.aarch64
+03d4036cf29b08dde5fd9d3b1e1dc338d62c5bc191303037e3b7bdb900dff5e264b3f93b7e42bcc66df3504aa3c161a53f66a86f46c4d803adc6332e7a541d39  linux-meizu-meizu20-fork-v7.3.0_rc6.tar.gz
+a7a18473684dbe390e21023ded51e5d1f858835b81bf7bc626c7a8efaa67a6ca1f46cd9ccead3650a1909ec7ad4a009bc84d1bbfa98d2e0d9cdca70827219cc9  config-meizu-meizu20.aarch64
 "
