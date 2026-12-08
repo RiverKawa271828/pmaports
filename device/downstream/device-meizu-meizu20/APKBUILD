@@ -31,7 +31,19 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=107
+pkgrel=108
+# r108 (2026-12-08, 开机提速轮): SIM/蜂窝彻底后台化（用户 12-08 重申原则：
+# SIM 不阻塞进桌面）。#183 实测内核 2.9s / 到桌面 2m41s，真凶 =
+# cell-mm-rescue（WantedBy=multi-user 的 oneshot 未完成 = target 不到达；
+# 无卡 state failed+reason sim-missing 被当竞速死锁重启两轮 MM = 2m10.9s）。
+# 三件：①rescue WantedBy multi-user→graphical + After=graphical.target
+# （救援照做，桌面后 1-4min 蜂窝自己跟上）；旧装机残链 = tmpfiles
+# meizu20-retire-mmrescue.conf R/L 清扫迁移（preset 只作用新装机）。
+# ②rescue 脚本 sim-missing 早退（无卡良性态零 MM churn）。③qrtr-wait 摘
+# systemd-udev-settle Wants/After（qrtr-lookup=AF_QIPCRTR 与 udev 零关联；
+# settle 6.2s 唯一消费者即本件，settle static 摘 Want 即退出启动事务）。
+# 预期关键链 = qrtr-wait(~19s, LOC 真就绪时间)→MM→multi-user，桌面被
+# sensors-barrier（ADSP/accel 真就绪，kwin claim 功能门）卡在 ~26s。
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
@@ -497,6 +509,7 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu20-retire-dataup.conf
 	meizu20-retire-mmdial.conf
 	meizu20-retire-wfi.conf
+	meizu20-retire-mmrescue.conf
 	meizu20-dma-heap.conf
 	meizu20-sensors-tempjson.conf
 	00-nura-qrtr-unmanaged.conf
@@ -778,7 +791,7 @@ package() {
 	# r69: tmpfiles 三件（TFTP 根持久化 / meizu-pas 退役清扫 / temp.json 可写
 	# 路径，详见 r69 注记）；r83: tempjson conf 根治版（路径挪 -R 根 + fastrpc
 	# 属主，配 hexagonrpcd r9 0006 写支持，详见 conf 头注）。
-	for t in meizu20-tftp-root meizu20-retire-pas meizu20-retire-dataup meizu20-retire-mmdial meizu20-retire-wfi meizu20-sensors-tempjson; do
+	for t in meizu20-tftp-root meizu20-retire-pas meizu20-retire-dataup meizu20-retire-mmdial meizu20-retire-wfi meizu20-retire-mmrescue meizu20-sensors-tempjson; do
 		install -Dm644 "$srcdir/$t.conf" \
 			"$pkgdir"/usr/lib/tmpfiles.d/$t.conf
 	done
@@ -853,8 +866,8 @@ db01bd2824ccd259a0f5abf3c6476c20e702d20e2d726e64dd4138e97801567ae8dfbd3eaec79156
 5ac57ec600a8bb2dab55297c6191c09e935966fb7c93eebd0a1636f237907cb2ff9aaf95aabcbb41328ff34a9435da9d5ef52b3fa20f4fd86dde7e92a78624b6  cell-switch.sh
 dbf2d1c1ee587d39a6b7cf63233a587ad99341596735c6db4a8eda647c23e9ca9c0b7997e8ef5c7d0a2f576e8e1be3c9908783557efea0b9ba1527a83e12725a  mm-dial.sh
 d1835c1db6fa1d8c5e963edbc7921a4987268e9785a6c314917463b2a3da30fb7634068d8a4b408169d08ae67b20e9f362030e3c4527809174b2834dbbb2e5a3  mm-dial.service
-5c42859a07a293a8074477767043022bd1025df4568cd397a56cfa0f4a7f7cd01d39f5e7f5355992628c01fa1ec689dc9157a9ea78b197d8bdad736863d8cd21  cell-mm-rescue.sh
-0be6a7f2178c131c435917cdde2535e0f22aa40e2ce4d7d6891665e8d036393decd03728efd141ff77f1d864d472d1f1605356cb3586cc3ea0c38483598ad019  cell-mm-rescue.service
+7cee95f7ef188fe53146fbf69a1f179cd5e98fde8347ae1a16092637763c65d954f7671fbd42dce7076acbb45ed3cfd7b78db2896fbe35ce53bd59753d46fe3d  cell-mm-rescue.sh
+50f76a1b3a07e6024745ceacc686ec3ac591774ef31a1798ec32fa45342b8231cc210bcbe3ab7d3ca8442ac2ac7550b1c37d34b81e67dba9e3b96546b6230cdb  cell-mm-rescue.service
 e5f0783b40cb7d304ff3da2ed5f7f9a658029c2c0a91976ad08fe9b9447b0c022aba174707f5cb6da9b137a7b60aefc112face4902ddeafc22ee73fb13cacb84  meizu20-resolved-fallback.conf
 ce94bef84bd129f01227649d42cf5553f46beb2aabc036adfad85e56c92d4b6b4a410c02fd374a0db3386bb3dbefce1c1de810717312ad87767a8f11d1055211  cell-keeper.service
 d2d7ab5a091bb2bac791497d462e6a9ea01f5a335c37becf77a50849c4d20885e7cfda86544a2047d6a995370c0e496ec8188dfcd73f6913068a3159ff557de1  10-unlimited-retry.conf
@@ -863,6 +876,7 @@ d987fd43595210047d4f9143e33b6b3f08cef572369afbbc1be309108e140a15946210e43332a2a1
 9b0cd1184f870dce3de5970dd474f1ef1d716939c569bd58c673d6bae74870032c10b84c0b698f85d6500c520376ea90b74f2944f7dbc7b26f46834035823f28  meizu20-retire-dataup.conf
 55843c5acbfa966b80eebd09436d2a3e8537d70f354db967e4b7ca335068ac708314bbcf4f2765f3b50726f6e2e0de610c8339dd48b4133bc8c5f4e65dd025ed  meizu20-retire-mmdial.conf
 122c6b07f992210cf4732862353dc0febb84988e30a5f1340fbb86da29f6558876ddbeaed280b0e81a90907897f1f0019b4d9579e46e5afa7ef83327923e5e78  meizu20-retire-wfi.conf
+384c3b2b4043e33a1a7f81ac27eb90aa2e0b959253aa3d171e157470ab3b855506a4d7f261e1d68b484b1d9822098acb50824f1ae0c16ba4f2f93d1d0c9d4b50  meizu20-retire-mmrescue.conf
 82c4ece11598800068fe902cfd04bd9ab7c5ea9146a623fc0fe7bfd914e47c8ff15a026302d34e8d6976b952d732c7d6cac242a82597e624bca9e007291ff6ea  meizu20-dma-heap.conf
 93733153b93ad2d1149f26841978e38360189a29565899d24c578e91e99192d99c0add9a25697ce32db418c8bb1269db1f19c7a1f6c736da215be0f5b174abc5  meizu20-sensors-tempjson.conf
 2a19289ecec6ef5c6f7de694b96bcc2664d09cae9597daf8f08446bdf9f83d4e4e5b28bcd073b0f42f55ad64cad397244d00da42758bf0c54c05dec4bbe07eda  00-nura-qrtr-unmanaged.conf
@@ -871,7 +885,7 @@ b5669206e6fea637c770351e8f2de2e9325a5541fab86e9f2f314118b8fef3dbfc266f3e78ea9c1d
 7cd00a1f1676683be4ad8bfa77d0c0af602eb44b1a0dcf4ec3ddb92cf3b7153120431b76496d99fe2451163b430b2c3c2681c93ee18bfde8daedd1cfaf7dc3da  meizu-torch-mirror.sh
 76f57b41189c0137844002078bbeb710547d1ce187683470e841ebaeb093740692d55335c38dc9187820f8be231b33f4b15c7a1cc8dc953f300f1f7fb612bb52  meizu-torch-mirror.service
 b7e623d6332a909a5e19f15177b3cf92e64e9d60f779a7a5ba4956a3b19a92ca891a71514bd2f549c05e53aec70884cba872d1a3f4af4dbe15dbfe89d138d860  meizu-gnss-xtra.c
-5f32adc6c690167baf3a49467ff923505cdbdf146d8eb009df96ec891d1ef555b10d78f9fa3350087780952a949b898c5d9b77056fc72430d343d1d253c8a592  meizu-gnss-qrtr-wait.service
+4900c9c0bfbe824e417518cffd01f540c6356c3f67df56600651753a260eb817d4fc3bc39b11c1bb22bb3071ff7d4f9f1bfb3a295a89f242f0068b9f9760f9fb  meizu-gnss-qrtr-wait.service
 f404181990492046fbd5bf63328829ba5783106190d0eaa31d53b5097307df76a9b2661ffa93475a81765069248378c49bafb490a45e046f3a6e04e097514b7a  meizu-gnss-xtra.service
 c3e113e000434023369e7aea4efecaec03e7d3a8f88117d03a6f8b93038018699eace7f2234aec7ee7e9644cb6dac81a616fad2c8e2afc703a785b72e3a2ba81  meizu-gnss-xtra.timer
 5dc53b91982133aeca9ada87d7c827671e2c30544220389f5463e3030b77f9699a3176aef1f9d551e8e11e206b8ff1b6622c231bdecc50c5a7d554c132b863bc  meizu20-gnss.conf
