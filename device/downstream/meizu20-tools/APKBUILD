@@ -47,7 +47,7 @@
 # fetches the pinned URL — no CI wiring needed.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=50
+pkgrel=51
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + pocket guard + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
@@ -57,7 +57,7 @@ depends="kirigami kirigami-addons libssc"
 options="!check !archcheck !pmb:crossdirect"
 makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev"
 # ── release pin — script/release.sh in the source repo owns these two ──
-_rel=49
+_rel=51
 source="$pkgname-$pkgver-r$_rel.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/releases/download/v$pkgver-r$_rel/$pkgname-$pkgver-r$_rel.tar.gz"
 # Scratch redirect keeps the in-place aport dir safe when abuild runs
 # directly in the aport dir (device-side build path); URL sources download
@@ -147,5 +147,5 @@ package() {
 }
 
 sha512sums="
-188d03a141e8bbbdb1ab0e7fc65aab6ff26a9ef1dd049f217bed89d5d8be90209753e273c88ae6eb80adbc1871ba36a7e5312b1a16442bb6b47640ed765ceae5  meizu20-tools-0.2.0-r49.tar.gz
+a607abbe74f6be99e860dada1f51d8f239d454407247fed4eb097794dd6271093d7ce4bf3334c0afe86679cbd885ea068e5a8fcab3502620445ef5ef98aa1034  meizu20-tools-0.2.0-r51.tar.gz
 "
