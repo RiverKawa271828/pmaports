@@ -67,6 +67,15 @@
 #    mixer loop: the delivery is always the protected DSP path, and a
 #    failed calibration still cannot fall back to direct drive.
 #
+#    r116 SENTINEL FORMAT (12-12 verdict, journal + dmesg): the r104
+#    sentinel compared CAL_R_SELECTED against "0x%08x" ("0x0000257f")
+#    while the control prints four MSB-first bytes ("0x00,0x00,0x25,0x7f")
+#    - it never matched, so every awake sample read as "SEL decayed" and
+#    re-ran cal_amp against an unverifiable target.  SEL was 9599/8626 all
+#    along; the cost was 3 false SPK protection-DSP reboots per boot
+#    (first ~10 min, whenever audio was playing), each also un-suspending
+#    the PA sinks.  Byte strings now come from be4().
+#
 #    Operating point (r44/r46 loudness round, user-tested): stream
 #    volume 12740 (slider 60% = flyme 100% cap), SPK Digital 409 /
 #    Analog 3, RCV Digital 375 / Analog 3.  The 44-char truncated name
@@ -134,6 +143,11 @@ dsp_set_cal() {	# $1 amp, $2 CAL_R decimal, $3 CAL_CHECKSUM decimal
 	amixer -c 0 cset "name=$1 DSP Set CAL_CHECKSUM" "$3" >/dev/null 2>&1 || return 1
 	echo "meizu-audio-route: $1 DSP Set CAL_R=$2 CHECKSUM=$3 (cache; kernel applies at boot)"
 	return 0
+}
+
+be4() {	# $1 decimal -> MSB-first byte string as the kernel control prints
+	printf "0x%02x,0x%02x,0x%02x,0x%02x" \
+		$(($1 >> 24 & 255)) $(($1 >> 16 & 255)) $(($1 >> 8 & 255)) $(($1 & 255))
 }
 
 # r104 CALIBRATION FIRST (stock shape: HAL writes DSP Set before enabling
@@ -283,6 +297,9 @@ open(\"/tmp/nura-silence.raw\",\"wb\").write(a.tobytes())
 		sleep 1
 	done
 
+	# r116: say so - a silent `return 1` here is how the false sentinel
+	# reboots above went unnoticed for six days.
+	echo "meizu-audio-route: $amp calibration UNVERIFIED after forced reboot (SEL=$(amixer -c 0 cget "name=$amp DSP1 Protection cd CAL_R_SELECTED" 2>/dev/null | grep -o 'values=.*'))"
 	return 1
 }
 
@@ -362,8 +379,8 @@ while [ $i -lt 20 ]; do
 		amp=${spec%%:*}
 		rdec=${spec#*:}
 		cdec=$((rdec + 1))
-		rbytes=$(printf "0x%08x" "$rdec")
-		cbytes=$(printf "0x%08x" "$cdec")
+		rbytes=$(be4 "$rdec")
+		cbytes=$(be4 "$cdec")
 		sel=$(amixer -c 0 cget "name=$amp DSP1 Protection cd CAL_R_SELECTED" 2>/dev/null \
 			| grep "^  : values")
 		if [ -n "$sel" ] && ! echo "$sel" | grep -q ": values=$rbytes"; then
