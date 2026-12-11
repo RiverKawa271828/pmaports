@@ -31,7 +31,19 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=113
+pkgrel=115
+# r115 (2026-12-12, 全新装机开机回归): meizu-wowlan.service 摘 netdev 设备单元依赖
+# （udev 把 wlan0 改名 wlp1s0，sys-subsystem-net-devices-wlan0.device 永不出现，
+# 90s job 超时拖住 multi-user.target：r184 全新 rootfs 进桌面 102s，日志实锤
+# "Timed out waiting for device /sys/subsystem/net/devices/wlan0"×3 次开机）→
+# 改为有界等待 phy0（30s）。上机对照：multi-user 93.9→22.5s，graphical
+# 102.1→36.6s，WoWLAN 仍 enabled。残留大头 = meizu-sensors-barrier 26s（待查）。
+# r114 (2026-12-12, Marathon 带话·音频两项): ①UCM Earpiece verb 工作点 251/1
+# → 375/3（= 同一颗 RCV 在 Speaker verb 的已验收点；旧点低 37 dB，且
+# meizu-audio-route 的漂移回钉循环只活 10 分钟，之后听筒一直停在旧点）；
+# ②Mic1/Mic2 改双单声道（DEC1 镜像 DEC0 接同一 DMIC）：FE PCM 只收 ≥2 声道，
+# 单 decimator 时 slot 1 是数字静音，单声道客户端下混实测 −6.5 dB。保护
+# DSP / DSP_TX1 / 校准零改动。
 # r110 (2026-12-09, r109 上机勘误两连): ①zram 改序——comp_algorithm 只能在
 # disksize=0 时改，正序 = reset→算法→disksize（r109 先 disksize 后算法 = 必败，
 # 应急回挂 swap 无损）；②uclamp applied 短路逻辑修正——session/background
@@ -848,7 +860,7 @@ d4f96514f68c662937f844b5a32e4461b77fa247b0c328629a1ae3d8bb16cffde76be6c119224f98
 742ba2dd20f04133361adb1574f17eb7631ea3099e17e8ee2925001a675e0347c5c30a9e073343b1d38dffc367d23d809eb6ed2f091f2e5c61a45dd637c97774  meizu-noswr.service
 af0221ede8c923a5556a43e5ce95643e3a43abd84267ba61c48e39b88f1a1e6bc835fbfb29fb0cc1dfa15b207d37783965e974be4d97df7780b14d5c5ba7a5c0  meizu-quiet.service
 139861422e67dde7bcb13b430ff57017f8d731c48f349e2c668f20fac31043563682a2e67d6727bac283115239d2c0906178a7efa25b493361e7647b4487dc26  meizu-memsleep.service
-ca93b4640f85f035ca2e61563a53c5068b72b0d81c62657aace7abb0e26e1d6ff5b282c6ee7fe3de61a0b414d1b0d98bf3688341eac802c645b06cbe0036e3b1  meizu-wowlan.service
+dba4f2de25539504a68a80c54f1af3ec692a09679ec5b3f64d423a855fab09f16c655a310fcff05d9b643d0983aba438ef9ebf586fffeba2b8c47b684eec90da  meizu-wowlan.service
 aef03c236f25dd9fe445bd7ad0f17e3ef08ce5a2ae1d8e96e60c54c645c23e7ca7ab4850f19db667cfaa448f520434ba60efe15205a1aeaf984698a6d033bbb0  10-meizu-no-watchdog.conf
 590870cf1a1a649e1a8172d2b2b96cf174863ab176c488256c972c7669d189447b16b17f6405ab018442022305860296d960b199903cfea9922d45453676ecce  10-meizu-watchdog-relax.conf
 2460cc1105306e6c058c4fada082b6942176ce00da00e1db197e997e9e7ef36901dd88ace9a8c0057c98ee7d92049e878bc94da086001394758a8925da18d853  10-meizu-journald-sync.conf
@@ -857,7 +869,7 @@ d8e490072aa3f10e1493f0ea0ea0f7c260d6fd644c258151203a8153633068a048db7d1db8a14755
 4b739042531fcefd6fcf7f7520157414d4f264495e72d3dc3e7a2cf657ec198a03c21ce11bb8358aba4d1cd696e70d6125511ffd7fb311374ca5caff4ddc5fe6  meizu-dsp-mount.sh
 1b110900f88d609d8e555102c653bb21948149db6c9d07547b8d5e4de1f4ece4204ae5c85a027f6654a9b72ccddbc5668183c7845cb95c7dd74030397788dfc7  devshell.service
 23425b29f58ff9dec964d38621ba9151d428e1d6ed581505e46a5049e938eda8efc465d49db7eb60017ace7de4f8a48ef5e662acd672f77bbc77d17b11056922  MEIZU20.conf
-b5a942d70a46ef145b534c8adf890218ed43371c3da3f8706de67889c851795fc2bb94bc949a67902d42a0309ace4143da546d8062e6976ee4e270c862db4d8a  HiFi.conf
+17eb371fa09b1730a4da564b1da0b847f313fbfebda02abe03315b6c8105baf0805415a27d0329479bb7fb87389e0922ce191909702ae1018bb57fe4c644dd29  HiFi.conf
 fef61344781e2847dc390a180683ea2cfaa22ed6668ded78f2db5f5878903f26e892fd30e8c2d6ccb469f6a7fe1ac4f318ab19be284f93d2a30956fc0fac763b  MEIZU20-tplg.bin
 4761799a99b6ef16d127cce87c0deca7fb4ca011cac976c87059ff203bed540ac6475e6eceabafc0e8677acb81713d2f65dfea325d160065c34934a8940e6f66  meizu-sensors-root.tgz
 6ed2a948dd0cbfdec531426102422c281a9e55a103cb44f29dc7b7c335052a987443b10d24738b209716bfad8981919025f85b717b4bab4c03d7af1f050812e9  meizu-sensorspd.service
