@@ -1,63 +1,52 @@
 # Maintainer: nura-meizu-m2381 <dev@nura-meizu-m2381.invalid>
 # Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation
-# + GNSS/compass + pocket guard + Kirigami GUI. License: GPL-3.0-or-later
-# (user decision 2026-11-30: lets the compass dial reuse GPL QML style code
-# from Kompass / asteroid-compass instead of hand-drawing everything).
-# Modular C engine: one effect = src/eff_<name>.c + one line in src/effects.c.
-# Shake trigger = ringlight-sensor.c (libssc accel -> systemctl restart
-# ringlight-live). GNSS page = gui/GnssPage.qml + GnssCtl/CompassThread in
-# gui/main.cpp (ModemManager Location.Setup for the GPS switch, MM gps-nmea
-# polling for position, libssc raw mag+accel for the compass).
-# r45 (2026-12-06): prox-guard (pocket mode) — the STK3A7X proximity sensor
-# reaches D-Bus via iio-sensor-proxy's ssc-support build, but plasma consumes
-# none of it; prox-guard claims proximity and blanks the panel while near
-# (user systemd unit + preset). BeiDou piggyback: GnssCtl opens its own QMI
-# LOC client over QRTR and parses the "GNSS SV info" indication (0x25) for
-# per-constellation counts — needs libqmi with set_client_string_id, hence
-# r49 (2026-12-06): the BeiDou piggyback moved off libqmi entirely — the
-# "GNSS SV info" indication (0x25) only fires for clients registered with
-# the full 48-bit stock event mask, and libqmi's typed API writes that
-# 8-byte mask from a 32-bit enum, so the upper-word gate bits were
-# unreachable (measured 2026-12-06). The GUI now ships gui/svqmi.c, a
-# plain-C raw AF_QIPCRTR QMI LOC client (unique AFW identity "NURA" — MM
-# owns "MHAL" and same-name registrants starve), so libqmi-dev/libqrtr-glib
-# drop out of makedepends and the versioned libqmi floor drops out of
-# depends (it only existed because the GUI linked libqmi directly).
-# r50 (2026-12-06, packaging-only): ship gui/svqmi-test.c as
-# /usr/lib/ringlight/svqmi-test — headless harness running the same
-# svqmi.c protocol path the GUI uses, for device-side SV-gate
-# verification (LOC discovery + REG/OPMODE/START + per-constellation
-# SV stream). Source unchanged: the harness shipped in the r49 tarball
-# already (gui/svqmi-test.c @ tag v0.2.0-r49).
+# + GNSS/compass + Kirigami GUI. License: GPL-3.0-or-later.
+#
+# r52 (2026-12-14, dual-UI port):
+#  - prox-guard RETIRED: pocket blanking belongs in the shell compositor
+#    (kscreen-doctor is KWin-only, Marathon Shell has no kscreen-doctor and
+#    its Display1 D-Bus is permission-gated; Plasma Mobile consumes none of
+#    the proximity claim anyway). The sensor itself stays driven by
+#    iio-sensor-proxy (ssc-proximity tag) — call-screen-off groundwork.
+#    The apk trigger cleans up leftover user-unit enablement on upgrade.
+#  - The GUI gains a second, standalone QML frontend under gui/marathon/
+#    (pure QtQuick Controls.Basic, zero KF6 deps) selected at runtime via
+#    XDG_CURRENT_DESKTOP / --ui / --qml; this Plasma build installs the
+#    Kirigami tree as /usr/share/ringlight/Main.qml exactly as before.
+#  - main.cpp: RingCtl gains busy/statusError (pkexec errorOccurred was
+#    silently swallowed -> dead UI on auth-cancel), GnssCtl destructor
+#    releases the SSC sensors on exit, NetCtl ranks "wl*" (ath12k wlp1s0),
+#    QGuiApplication::setDesktopFileName for Wayland app_id.
+#  - meizu20-tools.desktop: Icon=meizu20-tools (SVG icon now shipped;
+#    "phone" resolved to nothing on several stacks) + form-factor hints so
+#    Marathon's app grid filter shows it.
+#  - iproute2 added to depends: NetCtl shells out to `ip -o addr/link`;
+#    busybox ip lacks -o and the Network page silently empties on images
+#    that don't pull full iproute2 (Marathon ships it via deckard only).
+# r49-r51 history: see git log / release notes (svqmi raw-QRTR BeiDou SV
+# piggyback, svqmi-test headless harness, sticky GPS switch + 5 s rate pin).
 #
 # Source layout (repo split, 2026-12-06, plan C): the canonical dev tree is
 # the independent repo github.com/RiverKawa271828/meizu20-tools. Every
 # source change ships as git tag v<pkgver>-r<pkgrel> with a deterministic
 # `git archive` tarball attached to the matching GitHub Release; this
-# APKBUILD pins that asset by URL (byte-stable, checksum-safe — GitHub
-# codeload archive tarballs are NOT). This retires the old nura<->aport
-# byte-identical dual-copy convention AND its flat source= list with
-# basename symlinks (abuild 3.18 keys checksums by basename, so
-# subdirectory entries can never checksum-verify; pmbootstrap refuses to
-# copy an unlisted src/ dir). Release ceremony = script/release.sh in the
-# source repo (commit+tag+push+release asset+this file's bump in one shot);
-# the published release must exist before checksum (anonymous fetch from
-# the build chroot). pmaports stays self-contained: CI rootfs builds pull
-# meizu20-tools through device-package dependency resolution, which now
-# fetches the pinned URL — no CI wiring needed.
+# APKBUILD pins that asset by URL (byte-stable, checksum-safe). Release
+# ceremony = script/release.sh in the source repo. pmaports stays
+# self-contained: CI rootfs builds pull meizu20-tools through device-package
+# dependency resolution, which fetches the pinned URL — no CI wiring needed.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=51
-pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + pocket guard + Kirigami GUI"
+pkgrel=52
+pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
 arch="aarch64"
 triggers="meizu20-tools.trigger=/usr/bin"
-depends="kirigami kirigami-addons libssc"
+depends="kirigami kirigami-addons libssc iproute2"
 options="!check !archcheck !pmb:crossdirect"
 makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev"
 # ── release pin — script/release.sh in the source repo owns these two ──
-_rel=51
+_rel=52
 source="$pkgname-$pkgver-r$_rel.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/releases/download/v$pkgver-r$_rel/$pkgname-$pkgver-r$_rel.tar.gz"
 # Scratch redirect keeps the in-place aport dir safe when abuild runs
 # directly in the aport dir (device-side build path); URL sources download
@@ -73,9 +62,6 @@ build() {
 		"$builddir"/src/eff_chase.c "$builddir"/src/eff_flow.c "$builddir"/src/eff_breath.c \
 		"$builddir"/src/eff_alternate.c "$builddir"/src/eff_breath2.c \
 		"$builddir"/src/eff_random.c "$builddir"/src/eff_dice.c
-	# pocket guard (glib/GDBus only)
-	gcc $CFLAGS -o "$builddir"/prox-guard "$builddir"/prox-guard.c \
-		$(pkg-config --cflags --libs gio-2.0)
 	# Qt GUI (links libssc for the raw mag+accel compass: the GUI
 	# itself opens the sensors, no helper daemon, no IIO/proxy layer;
 	# gui/svqmi.c = plain-C QRTR side-channel for the BeiDou SV-info
@@ -102,8 +88,7 @@ package() {
 		"$pkgdir"/usr/bin/ringlight-gui
 	install -Dm755 "$builddir"/ringlight-sensor \
 		"$pkgdir"/usr/bin/ringlight-sensor
-	install -Dm755 "$builddir"/prox-guard \
-		"$pkgdir"/usr/bin/prox-guard
+	# Kirigami frontend as the default Main.qml (Plasma Mobile / Nura)
 	install -Dm644 "$builddir"/gui/Main.qml \
 		"$pkgdir"/usr/share/ringlight/Main.qml
 	install -Dm644 "$builddir"/gui/LightShowPage.qml \
@@ -124,14 +109,12 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/ringlight-live.service
 	install -Dm644 "$builddir"/ringlight-sensor.service \
 		"$pkgdir"/usr/lib/systemd/system/ringlight-sensor.service
-	install -Dm644 "$builddir"/prox-guard.service \
-		"$pkgdir"/usr/lib/systemd/user/prox-guard.service
 	install -Dm644 "$builddir"/80-ringlight.preset \
 		"$pkgdir"/usr/lib/systemd/system-preset/80-ringlight.preset
-	install -Dm644 "$builddir"/90-meizu20-tools.preset \
-		"$pkgdir"/usr/lib/systemd/user-preset/90-meizu20-tools.preset
 	install -Dm644 "$builddir"/meizu20-tools.desktop \
 		"$pkgdir"/usr/share/applications/meizu20-tools.desktop
+	install -Dm644 "$builddir"/meizu20-tools.svg \
+		"$pkgdir"/usr/share/icons/hicolor/scalable/apps/meizu20-tools.svg
 	install -Dm644 "$builddir"/ringlight.conf \
 		"$pkgdir"/usr/lib/tmpfiles.d/ringlight.conf
 	install -Dm644 "$builddir"/50-ringlight.rules \
