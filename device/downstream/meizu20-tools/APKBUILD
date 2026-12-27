@@ -31,7 +31,7 @@
 # name from the earlier release tarballs.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=59
+pkgrel=60
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
@@ -44,7 +44,6 @@ _commit=9cc900800c04e0233f08075b0c1b0251897a09dc
 source="$pkgname-$_commit.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/archive/$_commit.tar.gz
 	meizu20-tools.trigger
 	offline-self-check.patch
-	self-check.json
 	"
 builddir="$srcdir/$pkgname-$_commit"
 
@@ -77,7 +76,6 @@ build() {
 
 package() {
 	make -C "$builddir" install-self-check PREFIX=/usr DESTDIR="$pkgdir"
-	install -Dm644 "$srcdir"/self-check.json "$pkgdir"/usr/share/ringlight/self-check.json
 	install -Dm755 "$builddir"/ringlight \
 		"$pkgdir"/usr/bin/ringlight
 	install -Dm755 "$builddir"/ringlight-gui \
@@ -146,6 +144,5 @@ package() {
 sha512sums="
 f719ade40085e9b5cb696d5218fd132eb98fe97ae3deb4fd6f0198de0c221849c85f3cb2580cbf3f8cb15cb668899c119c7ad8a99817d4dd7c8e615fd00c989e  meizu20-tools-9cc900800c04e0233f08075b0c1b0251897a09dc.tar.gz
 bbd3c3dfdaedb0b4c81dc8a333025f85c6d36966116c514d9be85a3c79fdfc00ffcc869675bc71c281c0ca841d4c8e9d1027c68948d15f87d252ec3fc83c2a62  meizu20-tools.trigger
-fba0e8e71f8586103658336ccd584d7008614f809070a23a560972edeb2ba9ac76e40ee45f7c963e02c2181c6269b8af996912dddef7efb7b26863532ab431d0  offline-self-check.patch
-6dcc4b5af5537ac180ce8d01ed796fb9a07e2ae8dd7f757c00c417f413a5fdaa1c1a62b9a3bc6ea37a08a736743a72036a35604f1f110d0a4ac5b3a746cadd0a  self-check.json
+f2d11f8193c98fd8ca0df0b97d5aa8952b1ba0cf33a7e87d51cd0063c5e7ea3dcc0c4439c4124791b3f68850c0dd59ff7bcbd1cd0d76a5d9b83c07a7006cd878  offline-self-check.patch
 "
