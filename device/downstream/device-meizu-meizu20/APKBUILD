@@ -417,6 +417,8 @@ depends="
 	qbootctl
 	busybox
 	systemd
+	neard
+	neard-systemd
 	xwayland
 	firmware-meizu-meizu20
 	e2fsprogs-extra
@@ -504,6 +506,8 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu-sensors-ordering.conf
 	meizu-bind-nfc-haptics.sh
 	meizu-bind-nfc-haptics.service
+	70-meizu20-neard.rules
+	meizu20-neard.conf
 	meizu-sndcard-bind.service
 	meizu-sndcard-bind.sh
 	meizu-audio-route.sh
@@ -677,6 +681,9 @@ package() {
 		"$pkgdir"/usr/lib/meizu20/meizu-bind-nfc-haptics.sh
 	install -Dm644 "$srcdir/meizu-bind-nfc-haptics.service" \
 		"$pkgdir"/usr/lib/systemd/system/meizu-bind-nfc-haptics.service
+	# Start the daemon on adapter discovery. Leave RF off until requested.
+	install -Dm644 "$srcdir/70-meizu20-neard.rules" "$pkgdir"/usr/lib/udev/rules.d/70-meizu20-neard.rules
+	install -Dm644 "$srcdir/meizu20-neard.conf" "$pkgdir"/etc/neard/main.conf
 	install -Dm644 "$srcdir/70-meizu20-vibra.rules" \
 		"$pkgdir"/usr/lib/udev/rules.d/70-meizu20-vibra.rules
 	# UCM2 HiFi (silime d70e686): card conf + use case + conf.d pointer.
@@ -881,6 +888,8 @@ c9d92680b13dbaed60abf91fe206d6101a888f8353188bba203726bf583ddf1d72ae164207708d1b
 2cdfc46332e4e3713efad31de9b9e3998f2d36a4e11190ba107ed2401413206e75388905e3d4efd557351e91fefa18a66d9d626f82735201bc930b16684a0de0  meizu-sensors-ordering.conf
 06c9df0daa1f9d90ed1f53415214cc9bd1124a2d5209695bce08ee3e793bd5acb145df9690594df6bd8411e5b2baee8d8b62b178748bbe7e5866d2a939b8f271  meizu-bind-nfc-haptics.sh
 df31b2575dad8c2e69656e2eefdc0b2e9ee3c44286b32f23dc38073ed85c44ac229324408044917d3f649761d38530602fa213447d5106aa59809daacaa1b848  meizu-bind-nfc-haptics.service
+f41a861998464118829acab174013f051eadb2b4c73a4e769b4dc4bd7e361dd1a21f5e3daf3f26c490b520fdf5ec26a7fe2131cd165ee25689940b08134977f3  70-meizu20-neard.rules
+473d055de930e11ccb88d2d5749529d26faef0f9633f1f81a32a314641160f6d1a01b8566261cfe31c40e99eb292a95a7eeec589673dc5f4bb5a0a95bbab6167  meizu20-neard.conf
 67ba2f6c508ed21af1bde159875ff835899766991e551f8752e31b64da0ee1c0a77ff19477a4d3d39a7da2f3f0755c71421ea8411b4d13224b179015dfb04949  meizu-sndcard-bind.service
 8d77a222411259b81b86c554b5030a7b2e5765d71343448bcdd3d500ed3a0c3c90b6382afaa5bbd88baebcb582175d781aab30e9d0e43f6e71d483f87f1909d3  meizu-sndcard-bind.sh
 061cf78a6c627da2cf8b8b1cbed4405505842a1ac8bfd1b3a769ba3407b205f36075dead7f23f9eda0720bacd1d260a0a129f20a5290dadc098c4126a4640068  meizu-audio-route.sh
