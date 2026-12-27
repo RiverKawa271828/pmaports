@@ -1,0 +1,440 @@
+diff --git a/Makefile b/Makefile
+index a39cf37..8497b95 100644
+--- a/Makefile
++++ b/Makefile
+@@ -41,3 +41,9 @@ clean:
+ 	rm -f $(BIN) $(SENSOR_BIN) $(GUI_BIN) main.moc
+ 
+ .PHONY: all install clean gui
++
++.PHONY: install-self-check
++install-self-check:
++	install -Dm755 meizu20-self-check $(DESTDIR)$(PREFIX)/bin/meizu20-self-check
++	install -Dm644 meizu20-self-check.service $(DESTDIR)$(PREFIX)/lib/systemd/user/meizu20-self-check.service
++	install -Dm644 gui/SelfCheckPage.qml $(DESTDIR)$(PREFIX)/share/ringlight/SelfCheckPage.qml
+diff --git a/gui/Main.qml b/gui/Main.qml
+index 3cefae1..b9d3b9f 100644
+--- a/gui/Main.qml
++++ b/gui/Main.qml
+@@ -25,6 +25,13 @@ Kirigami.ApplicationWindow {
+ 		title: qsTr("Meizu20-Tools")
+ 
+ 		FormCard.FormCard {
++			FormCard.FormButtonDelegate {
++				text: qsTr("整机自检")
++				description: qsTr("离线检查启动、软件包、服务与固件")
++				icon.name: "tools-report-bug"
++				onClicked: applicationWindow().pageStack.push(
++					Qt.resolvedUrl("SelfCheckPage.qml"))
++			}
+ 			FormCard.FormButtonDelegate {
+ 				text: qsTr("Light Show")
+ 				description: !ringctl ? "" : ringctl.bootMode === "off"
+diff --git a/gui/SelfCheckPage.qml b/gui/SelfCheckPage.qml
+new file mode 100644
+index 0000000..5ad1c1c
+--- /dev/null
++++ b/gui/SelfCheckPage.qml
+@@ -0,0 +1,83 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Layouts
++import org.kde.kirigamiaddons.formcard as FormCard
++
++FormCard.FormCardPage {
++	id: page
++	title: qsTr("整机自检")
++	readonly property var result: selfCheck ? selfCheck.report : ({})
++	readonly property bool busy: selfCheck ? selfCheck.busy : false
++	readonly property var rows: result.rows || []
++	readonly property var labels: ({"pass":"通过", "fail":"失败", "unknown":"无法判定", "skip":"不适用"})
++	property bool copied: false
++
++	function count(status) {
++		return rows.filter(row => row.status === status).length
++	}
++
++	FormCard.FormCard {
++		FormCard.FormTextDelegate {
++			text: page.busy ? "检查中 · 已检查 " + page.rows.length + " 项"
++				: ({"pass":"自动项通过", "fail":"有项目失败", "unknown":"检查不完整",
++					"error":"自检未完成"})[page.result.state] || "离线只读检查"
++			description: page.result.state === "error" ? "请核对自检服务是否已安装，再重试。"
++				: page.rows.length ? page.result.build + " · " + page.result.date + "\n"
++					+ "通过 " + page.count("pass") + " · 失败 " + page.count("fail")
++					+ " · 无法判定 " + page.count("unknown") + " · 不适用 " + page.count("skip")
++				: "不联网，不修改设置。检查期间可以返回。"
++		}
++		FormCard.FormButtonDelegate {
++			text: page.busy ? "正在检查…" : page.rows.length ? "重新检查" : "开始自检"
++			icon.name: "view-refresh"
++			enabled: !page.busy
++			onClicked: {
++				page.copied = false
++				selfCheck.start()
++			}
++		}
++		FormCard.FormButtonDelegate {
++			visible: !page.busy && page.rows.length > 0
++			text: page.copied ? "已复制脱敏摘要" : "复制脱敏摘要"
++			icon.name: "edit-copy"
++			onClicked: {
++				selfCheck.copySummary()
++				page.copied = true
++			}
++		}
++	}
++	FormCard.FormHeader { title: "待手测" }
++	FormCard.FormCard {
++		FormCard.FormTextDelegate {
++			text: "通话、指纹与 PIN、亮屏与唤醒、四摄、NFC 实卡"
++			description: "自动项通过后，仍需单独复验这些功能。"
++		}
++	}
++	Repeater {
++		model: ["启动与软件", "系统服务", "传感器与音频"]
++		Column {
++			id: group
++			required property int index
++			required property string modelData
++			Layout.fillWidth: true
++			readonly property var items: page.rows.filter(row => row.group === group.index)
++			visible: items.length > 0
++			FormCard.FormHeader { title: group.modelData; width: parent.width }
++			FormCard.FormCard {
++				width: parent.width
++				Repeater {
++					model: group.items
++					FormCard.FormButtonDelegate {
++						required property var modelData
++						property bool expanded: false
++						text: page.labels[modelData.status] + " · " + modelData.name
++						description: expanded ? "期望 " + modelData.expected + "\n实测 " + modelData.actual
++							+ (modelData.reason ? "\n" + modelData.reason : "") : modelData.reason
++						onClicked: expanded = !expanded
++					}
++				}
++			}
++		}
++	}
++}
+diff --git a/gui/main.cpp b/gui/main.cpp
+index e491fd9..4e6db7a 100644
+--- a/gui/main.cpp
++++ b/gui/main.cpp
+@@ -1215,6 +1215,91 @@ private:
+ 	bool m_failed = false;
+ };
+ 
++#include <QClipboard>
++#include <QJsonDocument>
++#include <QJsonObject>
++#include <QStandardPaths>
++#include <QTimer>
++
++class SelfCheck : public QObject {
++	Q_OBJECT
++	Q_PROPERTY(bool busy READ busy NOTIFY changed)
++	Q_PROPERTY(QVariantMap report READ report NOTIFY changed)
++public:
++	SelfCheck() {
++		m_report = readReport();
++		if (m_report.value("state") == "running")
++			m_report.clear();
++		connect(&poll, &QTimer::timeout, this, [this] {
++			const auto current = readReport();
++			if (current.value("run").toString() != previous && current.value("state") == "running") {
++				m_report = current;
++				emit changed();
++			}
++		});
++		connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
++			finish(code == 0 && status == QProcess::NormalExit);
++		});
++		connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
++			if (error == QProcess::FailedToStart)
++				finish(false);
++		});
++		deadline.setSingleShot(true);
++		connect(&deadline, &QTimer::timeout, &process, &QProcess::kill);
++	}
++	bool busy() const { return running; }
++	QVariantMap report() const { return m_report; }
++	Q_INVOKABLE void start() {
++		if (running) return;
++		previous = readReport().value("run").toString();
++		m_report.clear();
++		running = true;
++		emit changed();
++		poll.start(300);
++		deadline.start(40000);
++		process.start("systemctl", {"--user", "start", "meizu20-self-check.service"});
++	}
++	Q_INVOKABLE void copySummary() {
++		if (running || m_report.value("rows").toList().isEmpty()) return;
++		QStringList lines{m_report.value("build").toString(), m_report.value("date").toString()};
++		for (const auto &value : m_report.value("rows").toList()) {
++			const auto row = value.toMap();
++			lines << QString("%1 %2 (%3 / %4)").arg(row.value("status").toString(),
++				row.value("id").toString(), row.value("actual").toString(), row.value("expected").toString());
++		}
++		QGuiApplication::clipboard()->setText(lines.join('\n'));
++	}
++signals:
++	void changed();
++private:
++	QVariantMap readReport() const {
++		QFile file(QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation)
++			+ "/meizu20-self-check.json");
++		QFile boot("/proc/sys/kernel/random/boot_id");
++		if (!file.open(QIODevice::ReadOnly) || !boot.open(QIODevice::ReadOnly)) return {};
++		auto data = QJsonDocument::fromJson(file.read(65536)).object();
++		if (data.value("schema").toInt() != 1 || data.value("run").toString().isEmpty()
++		    || data.value("boot").toString() != QString::fromLatin1(boot.readAll().trimmed())) return {};
++		return data.toVariantMap();
++	}
++	void finish(bool ok) {
++		poll.stop();
++		deadline.stop();
++		running = false;
++		m_report = readReport();
++		if (!ok || m_report.value("run").toString() == previous
++		    || m_report.value("rows").toList().isEmpty()
++		    || !QStringList{"pass", "unknown", "fail"}.contains(m_report.value("state").toString()))
++			m_report = {{"state", "error"}};
++		emit changed();
++	}
++	QTimer poll, deadline;
++	QProcess process;
++	QString previous;
++	QVariantMap m_report;
++	bool running = false;
++};
++
+ int main(int argc, char **argv) {
+ 	QGuiApplication app(argc, argv);
+ 	/* Headless diagnostic for the Network page: prints exactly what NetCtl
+@@ -1292,6 +1377,7 @@ int main(int argc, char **argv) {
+ 	NfcCtl nfc;
+ 	InfraredCtl infrared;
+ 	FingerprintCtl fingerprint;
++	SelfCheck selfCheck;
+ 	QQmlApplicationEngine engine;
+ 	RingCtl ctl;
+ 	GnssCtl gnss;
+@@ -1304,6 +1390,7 @@ int main(int argc, char **argv) {
+ 	engine.rootContext()->setContextProperty(QStringLiteral("nfcctl"), &nfc);
+ 	engine.rootContext()->setContextProperty(QStringLiteral("infrared"), &infrared);
+ 	engine.rootContext()->setContextProperty(QStringLiteral("fingerprint"), &fingerprint);
++	engine.rootContext()->setContextProperty(QStringLiteral("selfCheck"), &selfCheck);
+ 	engine.load(QUrl::fromLocalFile(qmlPath));
+ 	if (engine.rootObjects().isEmpty())
+ 		return 1;
+diff --git a/meizu20-self-check b/meizu20-self-check
+new file mode 100755
+index 0000000..fe6b1a3
+--- /dev/null
++++ b/meizu20-self-check
+@@ -0,0 +1,186 @@
++#!/usr/bin/python3
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""Offline, unprivileged Plasma acceptance checks. No raw command output in reports."""
++import argparse
++import fcntl
++import json
++import os
++from pathlib import Path
++import re
++import subprocess
++import tempfile
++import time
++import uuid
++
++PACKAGES = """linux-meizu-meizu20 device-meizu-meizu20 firmware-meizu-meizu20
++meizu20-tools iio-sensor-proxy libcamera libcamera-ipa hexagonrpcd modemmanager
++81voltd callaudiod libfprint neardevil gst-iris-meizu20""".split()
++OPTIONAL = {"neardevil": "plasma-mobile", "gst-iris-meizu20": "gst-plugins-good"}
++UNITS = ["ModemManager", "iio-sensor-proxy", "meizu-audio-route", "ringlight-sensor", "meizu-wowlan"]
++VERSION = r"[0-9][A-Za-z0-9._+~-]{0,79}-r[0-9]+"
++BASE = "/usr/share/ringlight/self-check.json"
++
++
++def read(path):
++    try:
++        return Path(path).read_text().strip()
++    except (OSError, UnicodeError):
++        return None
++
++
++def baseline(data):
++    try:
++        obj = json.loads(data)
++        versions = obj["packages"]
++        if (obj["schema"] == 1 and obj["target"] == "meizu-meizu20/plasma-mobile"
++                and re.fullmatch(r"[a-zA-Z0-9_.-]{1,60}", obj["build"])
++                and isinstance(versions, dict)
++                and all(re.fullmatch(VERSION, versions[p]) for p in PACKAGES)):
++            return obj["build"], versions
++    except (ValueError, KeyError, TypeError):
++        pass
++    return "无有效基线", {}
++
++
++def installed(data):
++    result = {}
++    for block in (data or "").strip().split("\n\n"):
++        fields = dict(line.split(":", 1) for line in block.splitlines()
++                      if line.startswith(("P:", "V:")))
++        if not fields.get("P") or not fields.get("V") or fields["P"] in result:
++            return None
++        result[fields["P"]] = fields["V"]
++    return result
++
++
++def command(*args):
++    try:
++        proc = subprocess.run(args, capture_output=True, timeout=2, text=True,
++                              env=dict(os.environ, LC_ALL="C", PATH="/usr/bin:/bin:/usr/sbin:/sbin"))
++        if proc.returncode == 0:
++            return proc.stdout.strip()
++    except (OSError, UnicodeError, subprocess.TimeoutExpired):
++        pass
++    return None
++
++
++def check(root=Path("/"), run=command, progress=lambda _: None):
++    def path(name):
++        return root / name.lstrip("/")
++
++    build, versions = baseline(read(path(BASE)))
++    rows = []
++    group = 0
++    report = dict(schema=1, build=build, rows=rows, run=str(uuid.uuid4()),
++                  boot=read(path("/proc/sys/kernel/random/boot_id")), state="running",
++                  date=time.strftime("%Y-%m-%d %H:%M:%S"))
++
++    def add(key, name, want, got, reason="", status=None):
++        if not status:
++            status = "unknown" if None in (want, got) else "pass" if want == got else "fail"
++        rows.append(dict(id=key, group=group, name=name, expected=want or "—", actual=got or "—",
++                         status=status, reason=reason if status in ("fail", "unknown") else ""))
++    progress(report)
++    cmd = read(path("/proc/cmdline"))
++    add("boot", "启动参数", "nura.boot=1",
++        ("nura.boot=1" if "nura.boot=1" in cmd.split() else "未找到") if cmd else None,
++        "核对启动项")
++    kernel = re.search(r"#(\d+)\b", read(path("/proc/sys/kernel/version")) or "")
++    want = "#" + str(int(versions[PACKAGES[0]].split("-r")[-1]) + 1) if versions else None
++    add("kernel", "内核代际", want, kernel[0] if kernel else None,
++        "核对启动镜像与内核包" if versions else "缺少版本基线")
++    db = installed(read(path("/lib/apk/db/installed")))
++    for p in PACKAGES:
++        if db and p in OPTIONAL and OPTIONAL[p] not in db:
++            add(p, p, None, "未安装 " + OPTIONAL[p], status="skip")
++            continue
++        got = db.get(p, "缺包") if db else None
++        if got != "缺包" and not re.fullmatch(VERSION, got or ""):
++            got = None
++        add(p, p, versions.get(p), got, "安装数据库不可读或格式异常" if not got else
++            "缺少版本基线" if not versions else "核对本地安装包")
++    for p in ("iio-sensor-proxy-systemd", "iio-sensor-proxy-udev"):
++        add(p, p, "已安装", ("已安装" if p in db else "缺包") if db else None, "核对传感器子包")
++    floor = "1.38.0_git20261115-r0"
++    ver = db.get("libqmi") if db else None
++    valid = re.fullmatch(VERSION, ver or "")
++    cmp = run("apk", "version", "-t", ver, floor) if valid else None
++    add("libqmi", "libqmi", "≥ " + floor, ver if valid else "缺包" if db and not ver else None,
++        "核对 libqmi 版本", "pass" if cmp in ("=", ">") else
++        "fail" if cmp == "<" or (db and not ver) else "unknown")
++    progress(report)
++    group = 1
++    for unit in UNITS:
++        state = run("systemctl", "show", "-p", "ActiveState", "--value", unit + ".service")
++        if state not in ("active", "inactive", "failed", "activating", "deactivating", "reloading"):
++            state = None
++        add("service." + unit, unit, "active", state, "稍后复查服务状态",
++            "unknown" if state in ("activating", "deactivating", "reloading") else None)
++        progress(report)
++    failed = run("systemctl", "show", "-p", "NFailedUnits", "--value")
++    count = failed if re.fullmatch("[0-9]+", failed or "") else None
++    add("failed", "失败单元数", "0", count, "查看系统失败单元")
++    old = run("systemctl", "show", "modem-gnss.service", "-p", "LoadState,UnitFileState")
++    fields = dict(s.split("=", 1) for s in (old or "").splitlines() if "=" in s)
++    state = "not-found" if fields.get("LoadState") == "not-found" else fields.get("UnitFileState")
++    known = ("disabled", "masked", "not-found", "enabled", "enabled-runtime")
++    add("legacy", "旧定位服务", "禁用或不存在", state if state in known else None,
++        "核对 modem-gnss 配置", "pass" if state in known[:3] else "fail" if state in known else "unknown")
++    group = 2
++    prox = run("busctl", "--auto-start=no", "get-property", "net.hadess.SensorProxy",
++               "/net/hadess/SensorProxy", "net.hadess.SensorProxy", "HasProximity")
++    add("prox", "距离传感器", "可用", {"b true": "可用", "b false": "不可用"}.get(prox),
++        "检查传感器服务")
++    pid = run("systemctl", "show", "iio-sensor-proxy.service", "-p", "MainPID", "--value")
++    same = None
++    if re.fullmatch("[1-9][0-9]*", pid or ""):
++        try:
++            same = path("/proc/" + pid + "/exe").samefile(path("/usr/libexec/iio-sensor-proxy"))
++        except OSError:
++            pass
++    add("exe", "传感器进程与磁盘文件", "同一文件", None if same is None else
++        "同一文件" if same else "不同文件", "当前用户无法核实进程文件" if same is None else "检查升级后进程")
++    progress(report)
++    fw = path("/lib/firmware")
++    try:
++        cirrus = str(sum(f.is_file() for f in (fw / "cirrus").iterdir() if not f.name.startswith(".")))
++    except FileNotFoundError:
++        cirrus = "0"
++    except OSError:
++        cirrus = None
++    add("cirrus", "Cirrus 固件件数", "6", cirrus, "核对固件目录")
++    try:
++        files = {f.name for f in fw.iterdir() if f.name in ("spk-music.txt", "rcv-music.txt") and f.is_file()}
++        fast = str(len(files))
++    except OSError:
++        fast = None
++    add("fast", "扬声器与听筒配置件数", "2", fast, "核对音频配置")
++    log = run("journalctl", "-b", "-u", "meizu-audio-route.service", "--no-pager",
++              "-g", "CSPL protection RUNNING", "-n", "1", "-o", "cat")
++    add("cspl", "本次启动音频保护记录", "RUNNING",
++        "RUNNING" if "CSPL protection RUNNING" in (log or "") else None,
++        "未见记录或日志受限，不代表音频实测结果")
++    states = {row["status"] for row in rows}
++    report["state"] = "fail" if "fail" in states else "unknown" if "unknown" in states else "pass"
++    return report
++
++
++def save(file, obj):
++    with tempfile.NamedTemporaryFile("w", dir=file.parent, delete=False) as tmp:
++        json.dump(obj, tmp, ensure_ascii=False)
++    os.replace(tmp.name, file)
++
++
++if __name__ == "__main__":
++    parser = argparse.ArgumentParser()
++    parser.add_argument("--service", action="store_true")
++    if parser.parse_args().service:
++        directory = Path(os.environ["XDG_RUNTIME_DIR"])
++        with (directory / "meizu20-self-check.lock").open("w") as lock:
++            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
++            file = directory / "meizu20-self-check.json"
++            save(file, check(progress=lambda obj: save(file, obj)))
++    else:
++        result = check()
++        print(json.dumps(result, ensure_ascii=False, indent=2))
++        raise SystemExit({"pass": 0, "fail": 1, "unknown": 2}[result["state"]])
+diff --git a/meizu20-self-check.service b/meizu20-self-check.service
+new file mode 100644
+index 0000000..86ad8f7
+--- /dev/null
++++ b/meizu20-self-check.service
+@@ -0,0 +1,9 @@
++[Unit]
++Description=Meizu 20 offline self-check
++
++[Service]
++Type=oneshot
++ExecStart=/usr/bin/meizu20-self-check --service
++TimeoutStartSec=35s
++UMask=0077
++NoNewPrivileges=yes

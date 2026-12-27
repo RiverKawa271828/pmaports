@@ -31,18 +31,20 @@
 # name from the earlier release tarballs.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=54
+pkgrel=55
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
 arch="aarch64"
 triggers="meizu20-tools.trigger=/usr/bin:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
-depends="kirigami kirigami-addons libssc iproute2"
+depends="kirigami kirigami-addons libssc iproute2 python3"
 options="!check !archcheck !pmb:crossdirect"
 makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev linux-headers"
 _commit=9cc900800c04e0233f08075b0c1b0251897a09dc
 source="$pkgname-$_commit.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/archive/$_commit.tar.gz
 	meizu20-tools.trigger
+	offline-self-check.patch
+	self-check.json
 	"
 builddir="$srcdir/$pkgname-$_commit"
 
@@ -74,6 +76,8 @@ build() {
 }
 
 package() {
+	make -C "$builddir" install-self-check PREFIX=/usr DESTDIR="$pkgdir"
+	install -Dm644 "$srcdir"/self-check.json "$pkgdir"/usr/share/ringlight/self-check.json
 	install -Dm755 "$builddir"/ringlight \
 		"$pkgdir"/usr/bin/ringlight
 	install -Dm755 "$builddir"/ringlight-gui \
@@ -142,4 +146,6 @@ package() {
 sha512sums="
 f719ade40085e9b5cb696d5218fd132eb98fe97ae3deb4fd6f0198de0c221849c85f3cb2580cbf3f8cb15cb668899c119c7ad8a99817d4dd7c8e615fd00c989e  meizu20-tools-9cc900800c04e0233f08075b0c1b0251897a09dc.tar.gz
 bbd3c3dfdaedb0b4c81dc8a333025f85c6d36966116c514d9be85a3c79fdfc00ffcc869675bc71c281c0ca841d4c8e9d1027c68948d15f87d252ec3fc83c2a62  meizu20-tools.trigger
+ab39f07bf91afbd665f230c3e1720a7f98d1488fc6d523fdf5ade7231388c4a53967aec3d2450b7fa379fe9a8f860e076aebfcb88ed9a6870a21fbe704559732  offline-self-check.patch
+ceb50e40a9295f92e1b15913c6e6a9d9a9fa2996fc02ab0cea35181ed6a9c92884375d5fd0af089e64413a5ff33cf83b06ef6dc58790fa2553e6933648b447f5  self-check.json
 "
