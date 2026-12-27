@@ -31,7 +31,7 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=123
+pkgrel=124
 triggers="$pkgname.trigger=/usr/share/plasma/mobileinitialstart/org.kde.plasma.mobileinitialstart.cellular/contents/ui:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
 # r119: bridge ModemManager calls to the protected AudioReach path via Plasma CallAudio.
 # r118: active-seat access to the system DMA heap for libcamera SoftISP.
@@ -478,6 +478,9 @@ depends="
 "
 makedepends="devicepkg-dev libqmi-dev glib-dev"
 source="
+	meizu-resume-display.conf
+	meizu-resume-display.sh
+	meizu-suspend-fingerprint.sh
 	fprintd-vdev.conf
 	marathon-fp-hal.service
 	hal.conf
@@ -588,6 +591,11 @@ build() {
 }
 
 package() {
+	install -Dm644 "$srcdir/meizu-resume-display.conf" \
+		"$pkgdir/usr/lib/systemd/system/systemd-suspend.service.d/meizu-resume-display.conf"
+	for hook in meizu-resume-display.sh meizu-suspend-fingerprint.sh; do
+		install -Dm755 "$srcdir/$hook" "$pkgdir/usr/lib/meizu20/$hook"
+	done
 	install -Dm644 "$srcdir/fprintd-vdev.conf" \
 		"$pkgdir/usr/lib/systemd/system/fprintd.service.d/50-meizu20-vdev.conf"
 	install -Dm755 "$srcdir/marathon-fp-hal" \
@@ -899,6 +907,9 @@ package() {
 }
 
 sha512sums="
+6dc15f27d4fec874972f0e85047f4eba005ff802ec925c04b6f3f7007f2aa990c83a59296333976a5ecf8508e76446c5711ebd012207ab40fc596136e7949b02  meizu-resume-display.conf
+c56f35085de4e47bc0d6e65ce5eaa87cad28fe1a9a72dedeb50267980ea307d9a812dc89598c11ed5b66ee387f12107de1d041fb1f113c2cca795d74a1f2aba0  meizu-resume-display.sh
+2cb727b44eb060386fa75e12e8c4d466a2b158dfcfe9bbb8ef2ef4be731d26d2dca51a2f8913db76fd19fec1dfc18323776301e8d71afc40c52615edb3de9397  meizu-suspend-fingerprint.sh
 e6f419ddc7073856663605926b2e7b63d9d658c5b11bf781aee65125a7bde995614cb79ea1c9fa105a9e2788126b2fa0804c6f7e1f5509e610a350b77c1c75bd  fprintd-vdev.conf
 13b85c3671dfe0a3d0bc426f3fb58eae7b5fd7ca04fc9ec51b916c5548fc462e81ec8014a4f6afe479b9fb08cdb72636fea0c4b435e309e9cfde74003af6d0b2  marathon-fp-hal.service
 8f3fea2d8ce3b3800134de5f6c4889bed1fd0ad529926524a51036efbe4a0b74e0c1ac3be862a84d4afb357a1a79d9c20377aceaba5be0e7ab1b325378efea3f  hal.conf
