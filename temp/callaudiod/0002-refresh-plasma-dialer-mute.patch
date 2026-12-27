@@ -1,0 +1,56 @@
+--- a/src/callaudiod.c
++++ b/src/callaudiod.c
+@@ -30,6 +30,41 @@
+ }
+ 
+ 
++/* Plasma Dialer caches mute on startup, before the Pulse source may
++ * have appeared. Publish the property before asking the existing dialer
++ * to read its proxy again. A refresh must never launch a dialer. */
++static guint refresh_source;
++
++static gboolean refresh_dialer_mute(gpointer data)
++{
++    CadManager *manager = CAD_MANAGER(data);
++    GDBusInterfaceSkeleton *iface = G_DBUS_INTERFACE_SKELETON(manager);
++    GDBusConnection *connection = g_dbus_interface_skeleton_get_connection(iface);
++    CallAudioMicState state = cad_pulse_get_mic_state();
++
++    refresh_source = 0;
++    if (!connection || (state != CALL_AUDIO_MIC_OFF && state != CALL_AUDIO_MIC_ON))
++        return G_SOURCE_REMOVE;
++
++    g_dbus_connection_call(connection, "org.kde.telephony.DialerUtils",
++                           "/org/kde/telephony/DialerUtils/tel/mm",
++                           "org.kde.telephony.DialerUtils", "fetchMute",
++                           NULL, NULL, G_DBUS_CALL_FLAGS_NO_AUTO_START,
++                           1000, NULL, NULL, NULL);
++    return G_SOURCE_REMOVE;
++}
++
++static void queue_dialer_refresh(CadManager *manager, GParamSpec *spec, gpointer data)
++{
++    /* Qt dispatches fetchMute separately from the GLib property cache.
++     * Coalesce rapid toggles and let both event loops process the update. */
++    if (refresh_source)
++        g_source_remove(refresh_source);
++    refresh_source = g_timeout_add_full(G_PRIORITY_DEFAULT_IDLE, 80,
++                                        refresh_dialer_mute, g_object_ref(manager),
++                                        g_object_unref);
++}
++
+ static void bus_acquired_cb(GDBusConnection *connection, const gchar *name,
+                             gpointer user_data)
+ {
+@@ -45,7 +80,10 @@
+ static void name_acquired_cb(GDBusConnection *connection, const gchar *name,
+                              gpointer user_data)
+ {
+-    g_debug("Service name '%s' was acquired", name);
++    CadManager *manager = cad_manager_get_default();
++
++    g_signal_connect_after(manager, "notify::mic-state", G_CALLBACK(queue_dialer_refresh), NULL);
++    queue_dialer_refresh(manager, NULL, NULL);
+ }
+ 
+ static void name_lost_cb(GDBusConnection *connection, const gchar *name,

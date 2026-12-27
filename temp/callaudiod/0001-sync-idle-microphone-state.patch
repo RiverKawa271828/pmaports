@@ -1,0 +1,55 @@
+--- a/src/cad-pulse.c
++++ b/src/cad-pulse.c
+@@ -103,6 +103,18 @@
+     return NULL;
+ }
+ 
++/* PipeWire can restore source mute after initial enumeration. Keep the
++ * idle snapshot current without overriding the in-call mute button. */
++static void sync_idle_mic(CadPulse *self, const pa_source_info *info)
++{
++    CallAudioMicState state = info->mute ? CALL_AUDIO_MIC_OFF : CALL_AUDIO_MIC_ON;
++
++    if (self->audio_mode == CALL_AUDIO_MODE_CALL || self->mic_state == state)
++        return;
++    self->mic_state = state;
++    g_object_set(self->manager, "mic-state", state, NULL);
++}
++
+ static void change_source_info(pa_context *ctx, const pa_source_info *info, int eol, void *data)
+ {
+     CadPulse *self = data;
+@@ -122,6 +134,7 @@
+     if (info->index != self->source_id)
+         return;
+ 
++    sync_idle_mic(self, info);
+     for (i = 0; i < info->n_ports; i++) {
+         pa_source_port_info *port = info->ports[i];
+ 
+@@ -200,13 +213,7 @@
+     if (op)
+         pa_operation_unref(op);
+ 
+-    if (self->mic_state == CALL_AUDIO_MIC_UNKNOWN) {
+-        if (info->mute)
+-            self->mic_state = CALL_AUDIO_MIC_OFF;
+-        else
+-            self->mic_state = CALL_AUDIO_MIC_ON;
+-        g_object_set(self->manager, "mic-state", self->mic_state, NULL);
+-    }
++    sync_idle_mic(self, info);
+ 
+     target_port = get_available_source_port(info, NULL);
+     if (target_port) {
+@@ -630,6 +637,10 @@
+             self->source_id = -1;
+             g_hash_table_destroy(self->source_ports);
+             self->source_ports = NULL;
++        } else if (idx == self->source_id && kind == PA_SUBSCRIPTION_EVENT_CHANGE) {
++            op = pa_context_get_source_info_by_index(ctx, idx, change_source_info, self);
++            if (op)
++                pa_operation_unref(op);
+         } else if (kind == PA_SUBSCRIPTION_EVENT_NEW) {
+             g_debug("new source %u", idx);
+             op = pa_context_get_source_info_by_index(ctx, idx, init_source_info, self);
