@@ -31,7 +31,7 @@
 # name from the earlier release tarballs.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=57
+pkgrel=58
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
@@ -146,6 +146,6 @@ package() {
 sha512sums="
 f719ade40085e9b5cb696d5218fd132eb98fe97ae3deb4fd6f0198de0c221849c85f3cb2580cbf3f8cb15cb668899c119c7ad8a99817d4dd7c8e615fd00c989e  meizu20-tools-9cc900800c04e0233f08075b0c1b0251897a09dc.tar.gz
 bbd3c3dfdaedb0b4c81dc8a333025f85c6d36966116c514d9be85a3c79fdfc00ffcc869675bc71c281c0ca841d4c8e9d1027c68948d15f87d252ec3fc83c2a62  meizu20-tools.trigger
-25c0fc5ce21c73c03d9dd65884d135432fbd23caa19b7209daeeeedea8e32f26918b16256999dbbdc8c77bd3998d7015498738092a2117e2a259e6d3a5fa56ad  offline-self-check.patch
-52f5b92820a09d69ce28c5ba4ab843253075b42e0cb64d552962c233a8ac6783e834647728eef6006254cfa39957f2c746e07d087325e69844dceba6ce5b9132  self-check.json
+0a959219b0399a8d882d2da430c8b67c8abef85a8a2971f30099f8b7559b8349a0725074e8cd3bf79f0f333a623ed841cfc9df61abb6c0929689003e0747b4b2  offline-self-check.patch
+fed9ebf4b3e7aa7a5f215dfae3d34a489b32a7fbb8f1cb09456c30142e2f84f272a437949d3b15a046ef182e7b44782e6de047d5dc9ceb89676143065738b2f7  self-check.json
 "

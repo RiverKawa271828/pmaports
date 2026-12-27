@@ -1,8 +1,8 @@
 diff --git a/Makefile b/Makefile
-index a39cf37..9dd6568 100644
+index a39cf37..8aebd34 100644
 --- a/Makefile
 +++ b/Makefile
-@@ -41,3 +41,14 @@ clean:
+@@ -41,3 +41,15 @@ clean:
  	rm -f $(BIN) $(SENSOR_BIN) $(GUI_BIN) main.moc
  
  .PHONY: all install clean gui
@@ -17,6 +17,7 @@ index a39cf37..9dd6568 100644
 +	install -Dm644 gui/SelfCheckPage.qml $(DESTDIR)$(PREFIX)/share/ringlight/SelfCheckPage.qml
 +	install -Dm755 meizu20-check-iio $(DESTDIR)$(PREFIX)/libexec/meizu20-check-iio
 +	install -Dm644 org.meizu20.tools.check-iio.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.meizu20.tools.check-iio.policy
++	install -Dm755 meizu20-verify-install $(DESTDIR)$(PREFIX)/libexec/meizu20-verify-install
 diff --git a/gui/Main.qml b/gui/Main.qml
 index 3cefae1..2da49e5 100644
 --- a/gui/Main.qml
@@ -80,7 +81,7 @@ index 0000000..fc687e7
 +}
 diff --git a/gui/SelfCheckText.js b/gui/SelfCheckText.js
 new file mode 100644
-index 0000000..0a41654
+index 0000000..97602a9
 --- /dev/null
 +++ b/gui/SelfCheckText.js
 @@ -0,0 +1,37 @@
@@ -94,7 +95,7 @@ index 0000000..0a41654
 +    "安装数据库不可读或格式异常":"Cannot read the package database", "已安装":"Installed",
 +    "当前用户无法核实进程文件":"Permission required to compare files",
 +    "扬声器与听筒配置件数":"Speaker and receiver profiles", "无有效基线":"No valid baseline",
-+    "旧定位服务":"Legacy GNSS service", "未找到":"Not found",
++    "高通 GNSS 初始化服务 (modem-gnss)":"Qualcomm GNSS setup (modem-gnss)", "Wi-Fi 驱动与接口":"Wi-Fi driver and interface", "未找到":"Not found",
 +    "未见记录或日志受限，不代表音频实测结果":"No accessible protection record. Audio still needs testing.",
 +    "本次启动音频保护记录":"Audio protection this boot", "查看系统失败单元":"Review failed units",
 +    "核对 libqmi 版本":"Check the libqmi version", "核对 modem-gnss 配置":"Check modem-gnss settings",
@@ -123,10 +124,10 @@ index 0000000..0a41654
 +}
 diff --git a/gui/SelfCheckView.qml b/gui/SelfCheckView.qml
 new file mode 100644
-index 0000000..66787cb
+index 0000000..edb0a51
 --- /dev/null
 +++ b/gui/SelfCheckView.qml
-@@ -0,0 +1,178 @@
+@@ -0,0 +1,184 @@
 +// SPDX-License-Identifier: GPL-3.0-or-later
 +pragma ComponentBehavior: Bound
 +import QtQuick
@@ -215,6 +216,7 @@ index 0000000..66787cb
 +        Line {
 +            color: page.faint
 +            text: !page.ready ? page.tr2("请重新打开工具箱以加载新版。", "Reopen the toolbox to load the update.")
++                : page.strict && selfCheck.canVerify ? page.tr2("开始时统一授权，核对装机清单和受限文件。", "Authorize once at the start to check the installation baseline and protected files.")
 +                : page.strict ? page.tr2("严格比对随包提供的装机清单。", "Compare exact package versions against the installation baseline.")
 +                : page.tr2("检查当前系统、依赖和硬件，不限定软件包版本。", "Check compatibility, services and hardware without pinning package versions.")
 +        }
@@ -229,8 +231,13 @@ index 0000000..66787cb
 +            highlighted: true
 +            text: page.busy ? (selfCheck.authorizing ? page.tr2("等待授权…", "Waiting for authorization…")
 +                : page.tr2("检查中 · ", "Checking · ") + page.rows.length)
++                : page.strict && page.ready && selfCheck.canVerify ? page.tr2("授权并验收", "Authorize and verify")
 +                : page.rows.length ? page.tr2("重新检查", "Run again") : page.tr2("开始自检", "Start check")
 +            onClicked: { page.copied = false; selfCheck.start() }
++        }
++        Line {
++            visible: page.strict && page.ready && selfCheck.authorizationFailed && !page.busy
++            text: page.tr2("验收未完成。授权已取消或检查失败，请重试。", "Verification incomplete. Authorization was cancelled or the check failed. Try again.")
 +        }
 +        Line {
 +            visible: !page.busy && (page.rows.length > 0 || page.result.state === "error")
@@ -274,7 +281,7 @@ index 0000000..66787cb
 +                        required property var modelData
 +                        property bool expanded: false
 +                        readonly property bool restricted: modelData.id === "exe" && modelData.status === "unknown"
-+                        readonly property bool canVerify: restricted && page.ready && selfCheck.canVerify
++                        readonly property bool canVerify: restricted && !page.strict && page.ready && selfCheck.canVerify
 +                        Layout.fillWidth: true
 +                        enabled: !page.busy
 +                        text: page.labels[modelData.status] + " · " + page.word(modelData.name)
@@ -306,7 +313,7 @@ index 0000000..66787cb
 +    }
 +}
 diff --git a/gui/main.cpp b/gui/main.cpp
-index e491fd9..0d3a970 100644
+index e491fd9..33655f9 100644
 --- a/gui/main.cpp
 +++ b/gui/main.cpp
 @@ -61,6 +61,8 @@ extern "C" {
@@ -408,7 +415,7 @@ index e491fd9..0d3a970 100644
 +	}
 +signals:
 +	void finished(bool success);
- 
++
 +private:
 +	void complete(bool success) {
 +		timeout.stop();
@@ -422,7 +429,7 @@ index e491fd9..0d3a970 100644
 +		}
 +		emit finished(success);
 +	}
-+
+ 
 +	void publish(const QByteArray &addrOut, const QByteArray &linkOut, const QByteArray &routeOut) {
  		QMap<QString, QVariantMap> byName;
  		QStringList order;
@@ -484,7 +491,7 @@ index e491fd9..0d3a970 100644
  };
  
  #include "morse.h"
-@@ -1215,23 +1255,174 @@ private:
+@@ -1215,23 +1255,208 @@ private:
  	bool m_failed = false;
  };
  
@@ -516,7 +523,9 @@ index e491fd9..0d3a970 100644
 +			}
 +		});
 +		connect(&process, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
-+			finish(code == 0 && status == QProcess::NormalExit);
++			// CLI exit 1/2 mean a valid failed/incomplete report.
++			finish(status == QProcess::NormalExit &&
++			       (code == 0 || (installAuth && (code == 1 || code == 2))));
 +		});
 +		connect(&process, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
 +			if (error == QProcess::FailedToStart)
@@ -543,6 +552,17 @@ index e491fd9..0d3a970 100644
 +		previous = readReport().value("run").toString();
 +		m_report.clear();
 +		running = true;
++#ifndef MARATHON_TOOLBOX
++		installAuth = installation;
++#endif
++		if (installAuth) {
++			verifying = true;
++			QFile::remove(reportPath());
++			emit changed();
++			deadline.start(120000);
++			process.start("/usr/bin/pkexec", {"/usr/libexec/meizu20-verify-install"});
++			return;
++		}
 +		emit changed();
 +		poll.start(300);
 +		deadline.start(40000);
@@ -575,10 +595,14 @@ index e491fd9..0d3a970 100644
 +	}
 +	QVariantMap readReport() const {
 +		QFile file(reportPath());
++		if (!file.open(QIODevice::ReadOnly)) return {};
++		return parseReport(file.read(65536));
++	}
++	QVariantMap parseReport(const QByteArray &bytes) const {
 +		QFile boot("/proc/sys/kernel/random/boot_id");
-+		if (!file.open(QIODevice::ReadOnly) || !boot.open(QIODevice::ReadOnly)) return {};
-+		auto data = QJsonDocument::fromJson(file.read(65536)).object();
-+		if (data.value("schema").toInt() != 2
++		if (!boot.open(QIODevice::ReadOnly)) return {};
++		auto data = QJsonDocument::fromJson(bytes).object();
++		if (data.value("schema").toInt() != 3
 +		    || data.value("mode").toString() != (installation ? "install" : "daily")
 +		    || data.value("run").toString().isEmpty()
 +		    || data.value("boot").toString() != QString::fromLatin1(boot.readAll().trimmed())) return {};
@@ -611,6 +635,9 @@ index e491fd9..0d3a970 100644
 +		}
 +		current["rows"] = rows;
 +		current["state"] = failed ? "fail" : unknown ? "unknown" : "pass";
++		storeReport(current);
++	}
++	void storeReport(const QVariantMap &current) {
 +		QSaveFile file(reportPath());
 +		const auto bytes = QJsonDocument::fromVariant(current).toJson(QJsonDocument::Compact);
 +		if (file.open(QIODevice::WriteOnly) && file.setPermissions(QFile::ReadOwner | QFile::WriteOwner)
@@ -621,6 +648,20 @@ index e491fd9..0d3a970 100644
 +		emit changed();
 +	}
 +	void finish(bool ok) {
++		if (installAuth) {
++			deadline.stop();
++			running = verifying = installAuth = false;
++			const auto result = parseReport(process.readAllStandardOutput());
++			if (ok && result.value("run").toString() != previous
++			    && !result.value("rows").toList().isEmpty()
++			    && QStringList{"pass", "unknown", "fail"}.contains(result.value("state").toString())) {
++				storeReport(result);
++			} else {
++				authFailed = true;
++				emit changed();
++			}
++			return;
++		}
 +		if (verifying) return finishVerification(ok);
 +		poll.stop();
 +		deadline.stop();
@@ -638,7 +679,7 @@ index e491fd9..0d3a970 100644
 +	QVariantMap m_report;
 +	bool running = false;
 +	bool installation = false;
-+	bool verifying = false, authFailed = false;
++	bool verifying = false, authFailed = false, installAuth = false;
 +};
 +
  int main(int argc, char **argv) {
@@ -671,7 +712,7 @@ index e491fd9..0d3a970 100644
  		const QVariantList l = n.property("interfaces").toList();
  		fprintf(stderr, "NetCtl dump: %d interfaces\n", (int)l.size());
  		for (const QVariant &v : l) {
-@@ -1292,6 +1483,7 @@ int main(int argc, char **argv) {
+@@ -1292,6 +1517,7 @@ int main(int argc, char **argv) {
  	NfcCtl nfc;
  	InfraredCtl infrared;
  	FingerprintCtl fingerprint;
@@ -679,7 +720,7 @@ index e491fd9..0d3a970 100644
  	QQmlApplicationEngine engine;
  	RingCtl ctl;
  	GnssCtl gnss;
-@@ -1304,6 +1496,7 @@ int main(int argc, char **argv) {
+@@ -1304,6 +1530,7 @@ int main(int argc, char **argv) {
  	engine.rootContext()->setContextProperty(QStringLiteral("nfcctl"), &nfc);
  	engine.rootContext()->setContextProperty(QStringLiteral("infrared"), &infrared);
  	engine.rootContext()->setContextProperty(QStringLiteral("fingerprint"), &fingerprint);
@@ -737,10 +778,10 @@ index 0000000..a76cb3f
 +NoNewPrivileges=yes
 diff --git a/meizu20-self-check b/meizu20-self-check
 new file mode 100755
-index 0000000..8ee4750
+index 0000000..ad32910
 --- /dev/null
 +++ b/meizu20-self-check
-@@ -0,0 +1,294 @@
+@@ -0,0 +1,295 @@
 +#!/usr/bin/python3
 +# SPDX-License-Identifier: GPL-3.0-or-later
 +"""Offline, unprivileged Plasma acceptance checks. No raw command output in reports."""
@@ -833,7 +874,8 @@ index 0000000..8ee4750
 +        ("storage", "UFS 存储", [drivers + "ufshcd-qcom/*.ufshc", "sys/block/sda"]),
 +        ("usb", "USB-C 控制器", ["sys/class/typec/port[0-9]", "sys/class/udc/*"]),
 +        ("thermal", "温度传感器", ["sys/class/thermal/thermal_zone*"]),
-+        ("wifi", "Wi-Fi", ["sys/class/ieee80211/phy*"]),
++        ("wifi", "Wi-Fi 驱动与接口", ["sys/class/ieee80211/phy*/device/driver",
++                                   "sys/class/ieee80211/phy*/device/net/wl*"]),
 +        ("bluetooth", "蓝牙", ["sys/class/bluetooth/hci*"]),
 +        ("nfc", "NFC", ["sys/class/nfc/nfc*"]),
 +        ("ir", "红外发射器", ["dev/meizu-ir", "sys/class/rc/rc*"]),
@@ -888,7 +930,7 @@ index 0000000..8ee4750
 +    build, versions = baseline(read(path(BASE)), marathon) if strict else ("Daily", {})
 +    rows = []
 +    group = 0
-+    report = dict(schema=2, mode="install" if strict else "daily", build=build, rows=rows, run=str(uuid.uuid4()),
++    report = dict(schema=3, mode="install" if strict else "daily", build=build, rows=rows, run=str(uuid.uuid4()),
 +                  boot=read(path("/proc/sys/kernel/random/boot_id")), state="running",
 +                  date=time.strftime("%Y-%m-%d %H:%M:%S"))
 +
@@ -971,7 +1013,7 @@ index 0000000..8ee4750
 +    fields = dict(s.split("=", 1) for s in (old or "").splitlines() if "=" in s)
 +    state = "not-found" if fields.get("LoadState") == "not-found" else fields.get("UnitFileState")
 +    known = ("disabled", "masked", "not-found", "enabled", "enabled-runtime")
-+    add("legacy", "旧定位服务", "禁用或不存在", state if state in known else None,
++    add("legacy", "高通 GNSS 初始化服务 (modem-gnss)", "禁用或不存在", state if state in known else None,
 +        "核对 modem-gnss 配置", "pass" if state in known[:3] else "fail" if state in known else "unknown")
 +    group = 2
 +    prox = run("busctl", "--auto-start=no", "get-property", "net.hadess.SensorProxy",
@@ -1050,12 +1092,30 @@ index 0000000..86ad8f7
 +TimeoutStartSec=35s
 +UMask=0077
 +NoNewPrivileges=yes
+diff --git a/meizu20-verify-install b/meizu20-verify-install
+new file mode 100755
+index 0000000..6907f12
+--- /dev/null
++++ b/meizu20-verify-install
+@@ -0,0 +1,12 @@
++#!/usr/bin/python3 -I
++# SPDX-License-Identifier: GPL-3.0-or-later
++"""The only privileged installation operation is a fixed, read-only audit."""
++import os
++import sys
++
++if len(sys.argv) != 1 or os.geteuid() != 0:
++    sys.exit(3)
++os.chdir("/")
++os.execve("/usr/bin/python3",
++          ["python3", "-I", "/usr/bin/meizu20-self-check", "--install"],
++          {"PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL": "C", "HOME": "/"})
 diff --git a/org.meizu20.tools.check-iio.policy b/org.meizu20.tools.check-iio.policy
 new file mode 100644
-index 0000000..f30ac17
+index 0000000..65eca72
 --- /dev/null
 +++ b/org.meizu20.tools.check-iio.policy
-@@ -0,0 +1,15 @@
+@@ -0,0 +1,27 @@
 +<?xml version="1.0" encoding="UTF-8"?>
 +<policyconfig>
 +  <action id="org.meizu20.tools.check-iio">
@@ -1069,5 +1129,17 @@ index 0000000..f30ac17
 +      <allow_active>auth_admin</allow_active>
 +    </defaults>
 +    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/meizu20-check-iio</annotate>
++  </action>
++  <action id="org.meizu20.tools.verify-install">
++    <description>Verify the Meizu 20 installation</description>
++    <description xml:lang="zh_CN">魅族 20 装机验收</description>
++    <message>Authenticate to run the read-only installation checks, including the IIO executable</message>
++    <message xml:lang="zh_CN">授权执行只读装机验收，含 IIO 进程文件核对</message>
++    <defaults>
++      <allow_any>no</allow_any>
++      <allow_inactive>no</allow_inactive>
++      <allow_active>auth_admin</allow_active>
++    </defaults>
++    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/meizu20-verify-install</annotate>
 +  </action>
 +</policyconfig>

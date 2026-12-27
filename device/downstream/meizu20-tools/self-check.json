@@ -1,12 +1,12 @@
 {
   "schema": 1,
   "target": "meizu-meizu20/nura",
-  "build": "Nura-r203-tools-r57",
+  "build": "Nura-r203-tools-r58",
   "packages": {
     "linux-meizu-meizu20": "7.4-r203",
     "device-meizu-meizu20": "1-r124",
     "firmware-meizu-meizu20": "1-r5",
-    "meizu20-tools": "0.2.0-r57",
+    "meizu20-tools": "0.2.0-r58",
     "iio-sensor-proxy": "3.9-r8",
     "libcamera": "999990.8.0_git20261118-r26",
     "libcamera-ipa": "999990.8.0_git20261118-r26",
