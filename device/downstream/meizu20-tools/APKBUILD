@@ -44,7 +44,7 @@ arch="aarch64"
 triggers="meizu20-tools.trigger=/usr/bin"
 depends="kirigami kirigami-addons libssc iproute2"
 options="!check !archcheck !pmb:crossdirect"
-makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev"
+makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev linux-headers"
 # ── release pin — script/release.sh in the source repo owns these two ──
 _rel=52
 source="$pkgname-$pkgver-r$_rel.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/releases/download/v$pkgver-r$_rel/$pkgname-$pkgver-r$_rel.tar.gz"
