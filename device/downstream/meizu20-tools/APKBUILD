@@ -98,6 +98,9 @@ package() {
 	install -Dm644 "$builddir"/gui/NetworkPage.qml \
 		"$pkgdir"/usr/share/ringlight/NetworkPage.qml
 	# Older pinned releases predate the NFC page.
+	if [ -f "$builddir"/gui/InfraredPage.qml ]; then
+		install -Dm644 "$builddir"/gui/InfraredPage.qml "$pkgdir"/usr/share/ringlight/InfraredPage.qml
+	fi
 	if [ -f "$builddir"/gui/NfcPage.qml ]; then
 		install -Dm644 "$builddir"/gui/NfcPage.qml "$pkgdir"/usr/share/ringlight/NfcPage.qml
 	fi

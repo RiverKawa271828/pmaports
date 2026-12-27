@@ -469,6 +469,7 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	deviceinfo
 	modprobe.conf
 	60-meizu20-uinput.rules
+	60-meizu20-ir.rules
 	meizu20-uinput.conf
 	70-meizu20-vibra.rules
 	qbootctl-meizu.service
@@ -570,6 +571,8 @@ package() {
 	# Rule numbering: 60 < systemd 70-uaccess.rules - the TAG must be set
 	# before systemd's rule consumes it. modules-load.d gives the module a
 	# boot-time load (misc has no open-autoload).
+	install -Dm644 "$srcdir/60-meizu20-ir.rules" \
+		"$pkgdir"/usr/lib/udev/rules.d/60-meizu20-ir.rules
 	install -Dm644 "$srcdir/60-meizu20-uinput.rules" \
 		"$pkgdir"/usr/lib/udev/rules.d/60-meizu20-uinput.rules
 	install -Dm644 "$srcdir/meizu20-uinput.conf" \
@@ -848,6 +851,7 @@ package() {
 }
 
 sha512sums="
+dead2c8dcb7063c1d54fde1b9ecdc9db65a438acff9e79e57e317be9c83534f4d608b1822904b0f8273ce0ead75461253923043f460570d4e84fb087085f2566  60-meizu20-ir.rules
 baf030d563372c7ea2872d76e9dbaaec1bc0807bbe758187e63c3b70b9cc1ecdfae67c9e0356d3ba4656ab7ea2a95eb7825c5c6cfbe04681913f1e847f38a412  deviceinfo
 2ca3f09a3820c49ea70922c5c52dd14a76ef399deff5858331aa0f628772243bb32103f9d5c3da1ea0d7e92fef5304bce642120e625a360e29da17c25a90b249  modprobe.conf
 aa684e2cb113d7abe78b45935d52b9bf38b0660198ae43be3ad4d7176f4ad7eaa9ad974a574bb2afa99a34560774cf1646d38ac08242cca00a6ee0612dfd5304  60-meizu20-uinput.rules
