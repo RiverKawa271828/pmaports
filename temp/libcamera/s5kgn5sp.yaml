@@ -1,0 +1,88 @@
+# SPDX-License-Identifier: CC0-1.0
+%YAML 1.1
+---
+# Meizu 20 GN5 main camera. Flyme rayprus_s5kgn5sp03 (also checked against _st):
+# refPtV1 white points are inverted from sensor ratios to libcamera gains.
+# Mix 75% of the vendor matrix with identity to avoid amplifying residual WB error.
+# cc13_ife_v2 is the daylight/bright-light (lux index 1–190), no-flash,
+# unity-DRC branch. Preserve its CCT plateaus and interpolate across the gaps.
+# The CamX tuning table is row-major RGB before hardware register reordering.
+version: 1
+algorithms:
+  - BlackLevel:
+      blackLevel: 4096
+  - Awb:
+      algorithm: bayes
+      # Allow the higher R/G and B/G measured on a neutral target under
+      # indoor lighting. A narrow band around the locus left a magenta cast.
+      transversePos: 0.08
+      transverseNeg: 0.08
+      AwbMode:
+        Auto: { lo: 2500, hi: 10000 }
+      # SoftISP supplies a fixed lux estimate. Keep the illuminant prior flat.
+      priors:
+        - lux: 0
+          ct: [ 2500, 10000 ]
+          probability: [ 1.0, 1.0 ]
+      colourGains:
+        - ct: 2300
+          gains: [ 0.90252, 2.90529 ]
+        - ct: 2850
+          gains: [ 1.12753, 2.33659 ]
+        - ct: 4000
+          gains: [ 1.58792, 2.06342 ]
+        - ct: 5000
+          gains: [ 1.79026, 1.55990 ]
+        - ct: 6500
+          gains: [ 2.02162, 1.35405 ]
+        - ct: 7500
+          gains: [ 2.24220, 1.24200 ]
+        - ct: 12000
+          gains: [ 2.87356, 1.00000 ]
+  - Ccm:
+      ccms:
+        - ct: 2500
+          ccm: [  2.159439, -1.352085,  0.192646,
+                 -0.312751,  1.286193,  0.026558,
+                 -0.232698, -1.225071,  2.457769 ]
+        - ct: 2800
+          ccm: [  1.986332, -1.151314,  0.164981,
+                 -0.214096,  1.177154,  0.036942,
+                 -0.056707, -1.165505,  2.222213 ]
+        - ct: 3200
+          ccm: [  1.986332, -1.151314,  0.164981,
+                 -0.214096,  1.177154,  0.036942,
+                 -0.056707, -1.165505,  2.222213 ]
+        - ct: 3500
+          ccm: [  1.949825, -0.980309,  0.030482,
+                 -0.153856,  1.338135, -0.169279,
+                  0.007500, -0.774583,  1.767083 ]
+        - ct: 4400
+          ccm: [  1.949825, -0.980309,  0.030482,
+                 -0.153856,  1.338135, -0.169279,
+                  0.007500, -0.774583,  1.767083 ]
+        - ct: 4800
+          ccm: [  1.949825, -0.980309,  0.030482,
+                 -0.153856,  1.338135, -0.169279,
+                  0.007999, -0.707582,  1.699583 ]
+  - Adjust:
+      # Flyme gamma15 IPE, no flash, unity DRC, indoor lux band.
+      toneCurve: [ 0.000000, 0.000000, 0.003906, 0.009794, 0.007812, 0.018609,
+                   0.015625, 0.039177, 0.023438, 0.072478, 0.031250, 0.115573,
+                   0.050781, 0.191969, 0.078125, 0.278159, 0.101562, 0.335945,
+                   0.140625, 0.424094, 0.179688, 0.500490, 0.250000, 0.604309,
+                   0.351562, 0.702253, 0.500000, 0.801175, 0.625000, 0.859941,
+                   0.750000, 0.910872, 0.875000, 0.955926, 1.000000, 1.000000 ]
+  - Agc:
+  - Af:
+      # Use the DAC range exercised on the device. The position scale is
+      # provisional until near and far targets have been measured.
+      map: [ 0.0, 0, 16.0, 512 ]
+      coarse-step: 48
+      fine-step: 12
+      # Flyme's GT9764 module uses 7 ms damping in both directions.
+      # Allow two valid SoftISP statistics samples for settling.
+      skip-frames: 5
+      scan-skip-frames: 2
+      refocus-threshold: 0.08
+...

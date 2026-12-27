@@ -1,98 +1,196 @@
-# Forked from Alpine for temporary downstream patches
-maintainer="Robert Mader <robert.mader@collabora.com>"
+# Maintainer: Patrick Quinn <patrick@jquinn.com>
+# libcamera for Marathon's camera apps. Follows Alpine's community/libcamera
+# recipe (0.7.2-r1) at an upstream master snapshot after 0.8.0 (for the AGC
+# frame duration and vblank work), without qcam, the Python bindings and
+# the docs, and with the patches the Zinwa Q25's MediaTek camera needs
+# (software ISP for its 14-bit unpacked RAW, the simple pipeline on
+# mtk-seninf, autofocus), the Jolla JP2601 sensor helpers (0035, 0036,
+# 0039), statistics that keep up with its 12 Mpixel frames (0037, 0038)
+# exposure kept across its viewfinder and photo modes (0040), sensor
+# modes picked by the stream's aspect ratio (0041) and an exposure that
+# comes down quickly from a clipped image (0042, 0043), and an autofocus
+# scan that noisy statistics don't end early (0044), plus the pipeline
+# handler and IPA for the JP2601's MT6858 hardware ISP, which the Camera
+# app's hardware ISP setting picks (0045-0054), with the simple pipeline
+# handler kept off its paths (0055) and the AWB gains on its colour
+# matrix (0056, 0057), and the orientation, a binned viewfinder mode and
+# the chroma of two-plane buffers for it (0058-0060), and its colour
+# matrices, with the AWB gains back on WB (0061) and the AGC's digital gain
+# there too (0062), and the sensor's properties and the stream formats it
+# reports (0063, 0064), and the lens subdevs closed while no camera is
+# acquired, so a VCM and its supply power down while PipeWire only lists
+# the cameras (0065-0068), and contrast detection autofocus on the
+# hardware ISP, measured on its processed frames (0069, 0070); each is
+# written for upstream.
+# 0013-0020 are Milan Zamazal's software ISP autofocus series v2, still in
+# review.
+# 99999 so it outranks postmarketOS's own fork (99990.<version>), which
+# otherwise takes the same version and wins. _git sorts above 0.8.0 and
+# below the next release.
 pkgname=libcamera
 _pkgver=0.8.0
-pkgver=9999$_pkgver
-pkgrel=3
-# r3 (2026-12-09): 砍 qcam/Qt 腿（本线设备只装 libcamera+libcamera-ipa，qcam 在
-# tools 同位仅 Qt 取景器无消费者；qt6-qttools-dev 把 93 件 qt6 全家拉进依赖闭包，
-# TUN 劣化期 DNS 瞬态错误 × 长传输 = 下载地狱）。tools() 的 cam/lc-compliance
-# 保留（非 Qt，相机取证脚本依赖 cam）。上游形状恢复 = 回滚本 fork 注记即可。
+_commit=5efdc682e5b54f7b9f793b1fbf99884d522fd9f9
+_gitdate=20261118
+pkgver=99999${_pkgver}_git$_gitdate
+pkgrel=26
 pkgdesc="Linux camera framework"
 url="https://libcamera.org/"
-arch="all"
+arch="aarch64 x86_64"
 license="LGPL-2.1-or-later AND GPL-2.0-or-later"
 # upstream calls 'date' with a non-POSIX option so we pull in coreutils
 makedepends="
 	coreutils
-	doxygen
 	eudev-dev
 	glib-dev
 	gnutls-dev
-	graphviz
 	gst-plugins-base-dev
-	gtest-dev
 	libevent-dev
 	libpisp-dev
 	libunwind-dev
-	libyuv-dev
 	linux-headers
+	mesa-dev
 	meson
 	py3-jinja2
 	py3-ply
-	py3-pybind11-dev
-	py3-sphinx
-	py3-sphinxcontrib-doxylink
 	py3-yaml
-	python3-dev
 	yaml-dev
 	"
 subpackages="
 	$pkgname-dbg
 	$pkgname-dev
 	$pkgname-gstreamer
-	$pkgname-ipa
-	$pkgname-tools
 	$pkgname-v4l2
-	py3-$pkgname-pyc:pyc
-	py3-$pkgname:py3
+	$pkgname-tools
 	"
-_tuning_files="
-	hi846.yaml
-	imx355.yaml
-	imx363.yaml
-	imx371.yaml
-	imx376.yaml
-	imx519.yaml
-	imx800.yaml
-	imx858.yaml
-	s5k3l6xx.yaml
+source="libcamera-$_commit.tar.gz::https://gitlab.freedesktop.org/camera/libcamera/-/archive/$_commit/libcamera-$_commit.tar.gz
+	0001-libcamera-software_isp-Support-unpacked-14-bit-Bayer.patch
+	0002-libcamera-shaders-Sample-the-texel-the-Bayer-phase-i.patch
+	0003-pipeline-simple-Allow-the-software-ISP-on-mtk-seninf.patch
+	0004-libipa-camera_sensor_helper-Add-IMX111-helper.patch
+	0005-pipeline-simple-Skip-capture-sizes-the-video-node-do.patch
+	0006-pipeline-simple-Complete-requests-on-stop-when-the-I.patch
+	0007-libipa-camera_sensor_helper-Add-S5KJN1-helper.patch
+	0008-gstreamer-Disconnect-requestCompleted-when-closing-t.patch
+	0009-pipeline-simple-Keep-the-largest-size-when-merging-r.patch
+	0010-libcamera-camera_sensor-Add-S5KJN1-sensor-properties.patch
+	0011-ipa-softisp-adjust-Read-the-default-contrast-and-sat.patch
+	0012-libcamera-camera_sensor-Add-IMX111-sensor-properties.patch
+	0013-libcamera-software_isp-Let-a-single-point-decide-abo.patch
+	0014-ipa-ipu3-Move-non-specific-parts-of-Af-to-libipa.patch
+	0015-ipa-libipa-Add-af-prepareControls.patch
+	0016-libcamera-software_isp-Add-variance-to-stats.patch
+	0017-ipa-softisp-Remove-unused-imports-from-ipa_context.h.patch
+	0018-ipa-softisp-Add-Af-algorithm.patch
+	0019-libcamera-software_isp-Add-autofocus-controls.patch
+	0020-ipa-libipa-Use-autofocus-limits-if-available.patch
+	0021-libcamera-software_isp-Gather-focus-statistics.patch
+	0022-libcamera-software_isp-debayer_egl-Gather-statistics.patch
+	0023-pipeline-simple-Report-the-sensor-area-the-software-.patch
+	0024-pipeline-simple-Move-the-lens-when-the-sensor-has-a-.patch
+	0025-ipa-libipa-af-Support-the-autofocus-controls.patch
+	0026-ipa-softisp-af-Add-the-autofocus-controls.patch
+	0027-gstreamer-Protect-the-controls-with-the-state-lock.patch
+	0028-ipa-softisp-Keep-the-AGC-and-AWB-state-across-the-sa.patch
+	0029-gstreamer-Expose-the-autofocus-trigger-pause-and-sta.patch
+	0031-ipa-libipa-agc_mean_luminance-Don-t-wind-up-the-expo.patch
+	0032-libcamera-software_isp-Keep-the-GPU-debayer-context-.patch
+	0033-ipa-softisp-af-Keep-the-focus-across-the-same-sensor.patch
+	0034-pipeline-simple-Pass-the-requested-stride-to-multi-p.patch
+	0035-libipa-camera_sensor_helper-Add-IMX616-and-IMX766-he.patch
+	0036-libcamera-camera_sensor_properties-Add-IMX616-and-IM.patch
+	0037-libcamera-software_isp-Sample-fewer-lines-of-tall-fr.patch
+	0038-libcamera-v4l2_videodevice-Ask-for-cacheable-MMAP-bu.patch
+	0039-libipa-camera_sensor_helper-Fix-the-IMX766-gain-mode.patch
+	0040-ipa-softisp-Keep-the-AGC-and-AWB-state-across-the-se.patch
+	0041-pipeline-simple-Prefer-the-sensor-mode-with-the-stre.patch
+	0042-libcamera-software_isp-Count-clipped-samples-as-whit.patch
+	0043-ipa-libipa-agc_mean_luminance-Bring-an-overexposed-i.patch
+	0044-ipa-libipa-af-Make-the-drop-that-ends-a-scan-tunable.patch
+	0045-pipeline-mtk-isp6s-Add-a-MediaTek-ISP-6s-P1-pipeline.patch
+	0046-include-linux-Add-the-MediaTek-ISP-6s-P1-parameters-.patch
+	0047-ipa-mtk-isp6s-Add-an-IPA-module-for-the-MediaTek-ISP.patch
+	0048-ipa-mtk-isp6s-Add-an-AGC-algorithm.patch
+	0049-ipa-mtk-isp6s-Add-an-AWB-algorithm.patch
+	0050-pipeline-mtk-isp6s-Stream-one-capture-node-at-a-time.patch
+	0051-pipeline-mtk-isp6s-Plumb-the-IPA-module-in.patch
+	0052-ipa-mtk-isp6s-Parse-the-AAO-window-records.patch
+	0053-pipeline-mtk-isp6s-Stream-NV12-and-raw-together-time.patch
+	0054-pipeline-mtk-isp6s-Enable-the-sensor-link-and-take-e.patch
+	0055-pipeline-simple-Search-paths-through-an-ISP-last.patch
+	0056-include-linux-Add-the-colour-matrix-to-the-MediaTek-.patch
+	0057-ipa-mtk-isp6s-awb-Apply-the-gains-through-the-colour.patch
+	0058-pipeline-mtk-isp6s-Report-the-orientation-the-sensor.patch
+	0059-pipeline-mtk-isp6s-Run-a-binned-sensor-mode-for-the-.patch
+	0060-pipeline-mtk-isp6s-Turn-the-chroma-of-a-two-plane-NV.patch
+	0061-ipa-mtk-isp6s-Add-the-colour-matrices-and-give-the-g.patch
+	0062-ipa-mtk-isp6s-Apply-the-AGC-s-digital-gain-on-WB.patch
+	0063-pipeline-mtk-isp6s-Report-the-sensor-s-properties.patch
+	0064-pipeline-mtk-isp6s-Report-the-stream-formats.patch
+	0065-libcamera-Add-open-and-close-in-CameraLens.patch
+	0066-pipeline-simple-Open-the-lens-only-while-the-camera-.patch
+	0067-pipeline-mtk-isp6s-Close-the-lens-the-pipeline-does-.patch
+	0068-pipeline-mtk-isp6s-Open-the-lens-only-while-the-came.patch
+	0069-pipeline-mtk-isp6s-Measure-the-focus-and-drive-the-l.patch
+	0070-ipa-mtk-isp6s-Add-an-Af-algorithm.patch
+	0071-software-isp-Fix-DMA-output-allocation.patch
+	0072-software-isp-Allow-correcting-the-GD2-binned-Bayer.patch
+	0073-libipa-camera_sensor_helper-Add-S5KGN5SP-helper.patch
+	0074-libipa-camera_sensor_helper-Add-S5K3P9SX-and-S5KGD2SP03.patch
+	0075-ipa-libipa-af-Confirm-existing-single-shot-focus.patch
+	0076-softisp-support-sensor-output-tone-curves.patch
 	s5kjn1.yaml
+	imx111.yaml
+	imx766.yaml
+	imx616.yaml
+	imx214.yaml
+	s5kgn5sp.yaml
+	s5k3p9sx.yaml
+	s5kgd2sp03.yaml
+	s5k5e9yx04.yaml
 	"
-source="https://gitlab.freedesktop.org/camera/libcamera/-/archive/v$_pkgver/libcamera-v$_pkgver.tar.gz
-	0001-libcamera-software_isp-Allow-limiting-output-sizes.patch
-	0002-libcamera-Add-quad-Bayer-CFA-layout-support.patch
-	0003-dma_buf_allocator-Prefer-system-heap-before-CMA.patch
-	$_tuning_files
-	"
-builddir="$srcdir/$pkgname-v$_pkgver"
+builddir="$srcdir/$pkgname-$_commit"
 # gstreamer tests fail
 # manual strip because ipa .sign files depend on the file contents- have to re-sign after strip
 options="!strip !check"
 
 case "$CARCH" in
-arm*|aarch64)
-	# must be ordered before the ipa subpackage
-	subpackages="$pkgname-raspberrypi $subpackages"
+aarch64)
+	subpackages="$subpackages $pkgname-raspberrypi"
 	;;
+esac
+
+depends="$pkgname-ipa=$pkgver-r$pkgrel"
+subpackages="$subpackages $pkgname-ipa"
+
+# What "auto" picks, less the virtual test camera: it needs libyuv, which
+# Alpine ships as headers only.
+case "$CARCH" in
+aarch64) _pipelines="imx8-isi,mali-c55,rkisp1,rpi/pisp,rpi/vc4,simple,uvcvideo,mtk-isp6s" ;;
+x86_64) _pipelines="ipu3,simple,uvcvideo" ;;
 esac
 
 build() {
 	abuild-meson \
-		-Dv4l2=true \
+		-Dpipelines="$_pipelines" \
+		-Dandroid=disabled \
+		-Dv4l2=enabled \
 		-Dwerror=false \
 		-Ddocumentation=disabled \
 		-Dqcam=disabled \
+		-Dpycamera=disabled \
+		-Dtest=false \
 		. output
 	meson compile -C output
 }
 
-check() {
-	meson test -C output --print-errorlogs
-}
-
 package() {
 	DESTDIR="$pkgdir" meson install --no-rebuild -C output
+	# Device-specific colour, contrast and autofocus for the software ISP.
+	install -Dm644 -t "$pkgdir"/usr/share/libcamera/ipa/softisp \
+		"$srcdir"/s5kjn1.yaml "$srcdir"/imx111.yaml \
+		"$srcdir"/imx766.yaml "$srcdir"/imx616.yaml "$srcdir"/imx214.yaml \
+		"$srcdir"/s5kgn5sp.yaml "$srcdir"/s5k3p9sx.yaml "$srcdir"/s5kgd2sp03.yaml \
+		"$srcdir"/s5k5e9yx04.yaml
 
 	# manual strip first..
 	scanelf --recursive \
@@ -106,12 +204,8 @@ package() {
 }
 
 ipa() {
-	depends="$pkgname=$pkgver-r$pkgrel"
-	install_if="$pkgname=$pkgver-r$pkgrel"
-
-	amove usr/lib/libcamera/ipa
-	amove usr/share/libcamera/ipa
-
+	depends=""
+	amove usr/lib/libcamera
 	# then sign ipa's
 	local ipa
 	for ipa in "$subpkgdir"/usr/lib/libcamera/ipa/ipa*.so; do
@@ -120,11 +214,6 @@ ipa() {
 			"$(find "$builddir"/output -type f -iname "*ipa-priv-key.pem")" \
 			"$ipa" \
 			"$ipa".sign
-	done
-
-	for _tuning_file in $_tuning_files; do
-		install -Dm644 -t "$subpkgdir"/usr/share/libcamera/ipa/softisp \
-			"$srcdir"/"$_tuning_file"
 	done
 }
 
@@ -148,30 +237,92 @@ raspberrypi() {
 tools() {
 	depends=""
 	amove usr/bin/cam
-	amove usr/bin/lc-compliance
 }
-
-py3() {
-	pkgdesc="$pkgname (python bindings)"
-	depends="python3"
-
-	amove usr/lib/python*
-}
-
 
 sha512sums="
-21ada092a1944c3476e0a254fe82d2775d2eb833d931dd051bd551a9f12ae596b3cd57f3792335d4ad86479e2247d23056d30e2631aa620897d067002c88e060  libcamera-v0.8.0.tar.gz
-e255545cdc1d3d0e68fd40c504d2c2a24ec9a89de9e26842e05cc6046cf79615be87b0b9f80a3637b1f130c0404ff5e0f7df5136334b05c1d4e24e3290738223  0001-libcamera-software_isp-Allow-limiting-output-sizes.patch
-7918e3e2eed6ea6413936c30c88b752ba7c2da568c75236b2f5740e311b7b16fc6b4cc21413f4751af252843d0b98ad45ca41033e65686a9e9cdfa8d05f467c2  0002-libcamera-Add-quad-Bayer-CFA-layout-support.patch
-	bfb884b7f01a5162da55936ad91bc35ac064d395d29c0edd3eed25e0a31cd31e1df630c206e96922c7a86e529420565ce18d9cd3ec09f4bac3a6b19db8e8e7ce  0003-dma_buf_allocator-Prefer-system-heap-before-CMA.patch
-926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  hi846.yaml
-4942edd551dcf51630246f71e600c17760d3574d5d45e5530d6cfeefe2c9ab1a812fbe220f8e89d92e19a499c592b2507c801ca4eb74cd15fcecb60bff5c650b  imx355.yaml
-285c6d0d712df341c0117c3762ddc139f53f44e6be36c3388d1a62696429175e2916f392163131e21f410c3676f02f5d125f375171f45f8d82ad278aa5076c62  imx363.yaml
-1b1f6d36311bee38006eaa1e380571fc9fbd5625fd72f63309426d3651483cef52a176d56cdebd2ce46cbb264684ede186740df169027d2bf27d0f3057da2f86  imx371.yaml
-1b1f6d36311bee38006eaa1e380571fc9fbd5625fd72f63309426d3651483cef52a176d56cdebd2ce46cbb264684ede186740df169027d2bf27d0f3057da2f86  imx376.yaml
-1b1f6d36311bee38006eaa1e380571fc9fbd5625fd72f63309426d3651483cef52a176d56cdebd2ce46cbb264684ede186740df169027d2bf27d0f3057da2f86  imx519.yaml
-2ee566653b17d565d2c0de67cbe6ebad25df5aac6051cad78e6bae52016fa2ca0247e964d735ac776b3e0bd447ead9c4fcb26cd7629228cdba3ceb91b46f378f  imx800.yaml
-55dab9dcb9b1982143b9d63e4e51138c5bffd7c8f4a8e4e122750b3ad9d475446956bc297d9f564819ade4be75a575d06633a064e14f8ba3ef77986783c5f067  imx858.yaml
-926933ed5aa6bc005471d8ddbbf49afaeb5034ac776c78bcba6655adc05b68be858923aac7887f8a8451a424113ed4d11c78856229a728abf031ebe747684e14  s5k3l6xx.yaml
-d59020e62520ee622282c85ce7bcdfe453c99becf48cc1005c5f8a4bb8b2511b19c89f38fb3c994e7c6a79d1f84e2ed5f5a09b4c5bdc1dc4a44b071dbccf0d44  s5kjn1.yaml
+919c6b5bef0ef971b4ede67dbf0c5a4b1729fa27b74aacad81feefe3fb6c64d42baa2c1cdf8b2f210fcfa824d09f6e94c740d969f31a297f6ac24a40037c18b3  libcamera-$_commit.tar.gz
+9c7d10ef377c19a8de140ac641a7fa6e7eb06dceaf008462aacdd444ea3962ec9cf804bb4c873e0019eb5dce632c68b632da5725c1789e1935d18473217e7966  0001-libcamera-software_isp-Support-unpacked-14-bit-Bayer.patch
+39b11164f198a115996275698511235e6b172ec40ae9c4ee22c05f6b7b21472d56a54245e7e45f4533d7f67b3202899b654f23f239fe622a2ec28c3f20aa7448  0002-libcamera-shaders-Sample-the-texel-the-Bayer-phase-i.patch
+5a9cba87dab7b63edd81d96005cc98e90764c7698a0d1426a2fbaab9a9e1a2c8c06f8622dbfefa311f6e043aa21fca2729db7f6d9337f0913db6de8ebafcc45a  0003-pipeline-simple-Allow-the-software-ISP-on-mtk-seninf.patch
+429e9a283ed7ccc874fc02da71a6b4d0f6f62b2e466b8a937da18da42487feeac2572ece3427531c4f6f20fde97986543da0d73d499f404476ef040115e247fb  0004-libipa-camera_sensor_helper-Add-IMX111-helper.patch
+8c80f75559371f40b641b2acd67153ec68d9297aa1abe30a0bb423e251820cdc4844e1dcf0292b7139e10c32c6e5cb445e88370122c111d25571d64374e4140d  0005-pipeline-simple-Skip-capture-sizes-the-video-node-do.patch
+472da0262300dd78d9a8354ad2f83aa17788d4c861726f58c866d5bc80d1d50d1895c50ddd25e7ac646a5ab2924601902cfdad7f2cac7754f4822386fbbfdf2b  0006-pipeline-simple-Complete-requests-on-stop-when-the-I.patch
+48bbd230683c82b55237f197b5b83dc9d0dea0903a67b54a10b16d47e1d9795e567b3fa37a523c0c9da4acd362ccc893c4dda22681c69f86e62e5661e7a4b63e  0007-libipa-camera_sensor_helper-Add-S5KJN1-helper.patch
+cb416df0c4d3b24ac19051c858ea342fcc5a8acb5c785656c694fd3dd760add29129d0b1c34e9c4c9bf4fb15db478f8dc1d6bb2af39adb8537e673a8077e00dc  0008-gstreamer-Disconnect-requestCompleted-when-closing-t.patch
+1d9988ee3bffabd5c322e8ae61061dcf21565e6d04a729a679c0482980ac48653f580f5ac076e20ee2d88af06fd2f2d7ccf294183febc5d8b18937c095df8d4d  0009-pipeline-simple-Keep-the-largest-size-when-merging-r.patch
+2c3c8db181a78ab83cd398b83c0d555c198fd37e1de82c958e6c7be17720b7d8b99eaedd52cf4e7ae2902a65793cc3050d5d9c2315d319c568fea51131a96570  0010-libcamera-camera_sensor-Add-S5KJN1-sensor-properties.patch
+b32bd635e158f66f4f82d23ceffa4dbec637a17c0b7c25d4e2722fe756d6c21b75665dd304a887089cc831754ba11e10165a37ceb121762d8048acda0df9b0e0  0011-ipa-softisp-adjust-Read-the-default-contrast-and-sat.patch
+7fa2e411669176cfa395a74bae44c3cdc4417ac67f15c1010bed04514e88525f0df417bf31c108c52479af92183ef17bee05bd00266d6cdff5cb03d45de21add  0012-libcamera-camera_sensor-Add-IMX111-sensor-properties.patch
+07e0af8f4e85092284c076c104b5f291e566b5e33beb047ed05adfa0b6108aec705239553f213ca1525aa289207b0abb59c9e3cc82175f1c0e5c28d160a4fe6e  0013-libcamera-software_isp-Let-a-single-point-decide-abo.patch
+de0bbf598ee1b2b623f61fccc5a223dcfac90778d85bd1ee5413b37b6ea237b583df1422f03d98615ea37d9bb1140714641a6c84d92b0054fb7520a860190fe3  0014-ipa-ipu3-Move-non-specific-parts-of-Af-to-libipa.patch
+951556578b371df80ec61e3d2b053e8826f2742b31b2b0a5367875f4f0a7370444f2ca8c556bcf5159dac5cce9daaf118e2e4d456f62d401cb0616f5e5846e87  0015-ipa-libipa-Add-af-prepareControls.patch
+cc4f01eda042bf3e4fbeee2e1a29a2bcd7cd944a4145b3dd37df18c799a6f6191346bcbfca932b1504902a136623c1558b24d4855063b5061b54277d22844c30  0016-libcamera-software_isp-Add-variance-to-stats.patch
+0da3fdcab04c70c6c609bfa41a32788ce348957df173d84cec238f106f35b38613876843c8ddb5f7c3880f465d6fd7dd41f04bd5eca5cd76db0ae8dac7b4521f  0017-ipa-softisp-Remove-unused-imports-from-ipa_context.h.patch
+8bcdd028ecabcd4aa7e5c24e6bd35c9c4fa978e1be18b6c07bcbdd43b918d946a2c9914193753d24604aa5254670b22c657a4c5d3a173928d859215450bed11c  0018-ipa-softisp-Add-Af-algorithm.patch
+d3d055146be5369da968a94652cb19ed51a67c3a5cff458251916f6dd74bb721c69797f7c3f93547c1a696b8598b9f10d0e082e62eab5c2797e70edbe0ec5902  0019-libcamera-software_isp-Add-autofocus-controls.patch
+f57bb15180e2eb0d7e2fad280acc2ba1ae7a1bfc875541db32938234a7f1673b4154b46c29fb967d57f3c048d53656d87db7d73992fd21933aa25948ffca3bb6  0020-ipa-libipa-Use-autofocus-limits-if-available.patch
+6db417b57a5cf3842aace9dd0ee8d6e44804f1c64b735894774860f1ce1c80f95f2ac2e80734603c4317bc251ff2c740b17e6662da6707100811c579debdaa0d  0021-libcamera-software_isp-Gather-focus-statistics.patch
+5a46204bcd9bbea68d8a2be77652097022b3b3a5c9261433aa19addae9bd8eea1bae5eff8e408f2d124f25df2ed4d6e75460d3fc4b3f0c41ba29a8f5d32b0153  0022-libcamera-software_isp-debayer_egl-Gather-statistics.patch
+f7fa6c44b161ea37da26b3644923690840bbb6ecb38c0ca05438b6468128f414056894a5c4109ec63c91d52d1d8f6bb442965578e1e6e3d74e485d049c363625  0023-pipeline-simple-Report-the-sensor-area-the-software-.patch
+0ec3c826a4a179dae758f3b33ba0913fffeb988abf8f0214f2a3fe4f284172b17474e175d5f00fce89d32cc9093403007e50b5d568a3e2536d37791888de9c53  0024-pipeline-simple-Move-the-lens-when-the-sensor-has-a-.patch
+05f449a0900e94605bcdd776bdd6281a3b3066ca672180fbfe56ee492192243c2dc368502f7fcbb2610eae677f047a50a17e67db1a350e28f19a28a1f5576ad7  0025-ipa-libipa-af-Support-the-autofocus-controls.patch
+6c0e81339061363894d5c64a51f881595044df54f05c0484d85b6564a53f93dbefaccb2ea3ae36c5e82fdd29947ae41b2305994d28293d250968e179d5db24c7  0026-ipa-softisp-af-Add-the-autofocus-controls.patch
+6482655fde07ba5ec8d7821a1a35e395620862567e8b2907d3a7c2aebcb10c9fd31035db8943ca0cba154de5585bb100f89596c1220cf3124c2debad40a163d0  0027-gstreamer-Protect-the-controls-with-the-state-lock.patch
+d6e06b232e8d5eb08d11bcf6c99bc95f1c7b7c9df3aaafbfd608cfa68d0ea96c3145b218331213c164428aec3278073971584f587b8f145390237bd1601bad01  0028-ipa-softisp-Keep-the-AGC-and-AWB-state-across-the-sa.patch
+8698b39adf86ed5716d78a66836f5b7bcf76a9de8ecdf8ec56874f22b9e9ec8336927103d9f243fc4ee1c4f85e446ee72bb5401b4386cb804d6b2ec80f2da507  0029-gstreamer-Expose-the-autofocus-trigger-pause-and-sta.patch
+6bc605b0b5f5e98545cb13f5ad72e429996e4ef73656030472904d422754925524ad7a133a12bec8e0da7aab332aabf4ffbf85d9ece8e7b557b9b8bf273a5e05  0031-ipa-libipa-agc_mean_luminance-Don-t-wind-up-the-expo.patch
+7b0d0039bfa7e486db6bb9b7eabc70449c62e471716499387696dfed8396b7b26725ec1fc32d8f9236f1a259cf2c64fc4625d23c6f1a923a2c3f2678a9923749  0032-libcamera-software_isp-Keep-the-GPU-debayer-context-.patch
+313d24b293041272ddc081dfcf816ac3ca92497c732e7cf6a3c750790cfac4702fac041b6e59b9fd83ba964dd1a93547a286a8793dc9d69e8d5dcecdf9d31ab5  0033-ipa-softisp-af-Keep-the-focus-across-the-same-sensor.patch
+f80f7d21df18601c89dde6dde2a6ac2f422fff7fa320760c0e2bcbc7ea7d4aa032c8331052254e53f13a2078a98e8109ea2454b21352e60883683f7b6110d5a2  0034-pipeline-simple-Pass-the-requested-stride-to-multi-p.patch
+b7419b294245f9cbe58f21aede4fcc050d20849207b6977a9a6e0e66040bc3fdaff712f42b878fd04571ceb8feed4247ca7aeefd681ce8592197bc3a444455dc  0035-libipa-camera_sensor_helper-Add-IMX616-and-IMX766-he.patch
+7d804f07a26d23f52c12f771c78bc4d71a5f9f02448d2d28784d894e86b06608dab718f1023598b7d4d776c88083eacc52912166fa460aca3fa0844db3ee8cb0  0036-libcamera-camera_sensor_properties-Add-IMX616-and-IM.patch
+b347db2ac7d997259e5e395ba28d6406cd7fa0b74aff5fab91bb533e2187f5ad44a24411c68b9ee40d42fd841b27ac93478dfcca3616b6ea9b7de6029637fb61  0037-libcamera-software_isp-Sample-fewer-lines-of-tall-fr.patch
+1eaa7261380d7b1155893cb7acd8798791e381a38710ba4cfcb3453b562ad3f195895210ae37401aa8e3d00e7b245bdbb5e2aa6abb31df3c88a6b4585deafec8  0038-libcamera-v4l2_videodevice-Ask-for-cacheable-MMAP-bu.patch
+318e7d6518e92c04a6e2127d5521bc0778ae0b02afd03332c9d8619269f7dfa9c3e0496408f107fc183b99e0c460943e3b54c08ee7723227623f451be0293ec3  0039-libipa-camera_sensor_helper-Fix-the-IMX766-gain-mode.patch
+34a085db70229d2686ed3e1747972e642d440b3fead888c88707477ede252c18fd624b2aaf5f5e1f6cb362748b4aa8d776ad4d06a0b419be1b01eec4356b65d9  0040-ipa-softisp-Keep-the-AGC-and-AWB-state-across-the-se.patch
+4b906d391d64c56489d7d078edf49f8df94f50c863c6c1cb2dd5d63bb88253bec1b766b3068145d8e0fc9c78e66c226c105912748e7c8938dbdbd8d6511e3c9f  0041-pipeline-simple-Prefer-the-sensor-mode-with-the-stre.patch
+0ba7c07e35a4d78d68f9d8c863c045a30fd09f79b26cc351949e737ceeb7ac3fc2f38572ed93d8858704f2314b478ebd92a650d6c8d561def43e3981c1935318  0042-libcamera-software_isp-Count-clipped-samples-as-whit.patch
+983759d307a2994f594afe82fe4a2c867b43eaff92355cd8b5d3372b1672df52529a7999308f42b8e076a9844d69147661470845ff0d39f818ef4b9414dbe4b9  0043-ipa-libipa-agc_mean_luminance-Bring-an-overexposed-i.patch
+bee83042087c9cbd01753342c50a338c316ca78b25c8b7303ef4453c10e3aad1edb46ee11ad23e2fa15e41c190926e3098c8a465d99107e66f9f42c01e28f830  0044-ipa-libipa-af-Make-the-drop-that-ends-a-scan-tunable.patch
+0b7652b5223c436aec10e3706feb634e37540cae4ed3fd9a62dc994beba1c79e739c25bcc92f873cf74a40b40613ff1d8d46117ee82e0cfab987c7369d365eb6  0045-pipeline-mtk-isp6s-Add-a-MediaTek-ISP-6s-P1-pipeline.patch
+db6d7aa2895636f3678368a1fd44344053aca902e61511111761fb04028b4c9f54e2f66942e298831ee891fca92e66f2ad47373cc306c0a4d4ca6bb6dd2bbc11  0046-include-linux-Add-the-MediaTek-ISP-6s-P1-parameters-.patch
+0ec8d4bf05d9eea253b2a5258248f5f0196f5b4179a97cc33e20bb9bde61c961303823c62c24b391ea4fda72dd996676d943afa88bbace7e656623e3dcf99319  0047-ipa-mtk-isp6s-Add-an-IPA-module-for-the-MediaTek-ISP.patch
+a0d78da1ff35270d433cfaadc9543141f511385869f88ecf8b0f53944cd02520a9fa1d1d3f05f1c289b249668fc6907e9c177827f933481eeb51333b98e4adb4  0048-ipa-mtk-isp6s-Add-an-AGC-algorithm.patch
+e66a980e44d9b8e64141321d630d45bcc3039af35ff323d1e2eb7f79fc22ff7d1c72a3673d044ffcf9a3fd99fe489d0d3d59f27ddf92c1803129e429f70a5843  0049-ipa-mtk-isp6s-Add-an-AWB-algorithm.patch
+08fbfafbf893b1f44d589d1dfb93863257fb58a44546233ea498a2f5aff9f7d96ae2b56f7581754f19b7fffb5a074c4ecbfd4c488674b683d4117c914403e866  0050-pipeline-mtk-isp6s-Stream-one-capture-node-at-a-time.patch
+3963b0863165b3c2c7e146117447c73a61d24877916100b71fede24c2ef0807e7264fb0a9d0da929e5f47bddc4029a5b78ed5abd383638828f514f80add628d2  0051-pipeline-mtk-isp6s-Plumb-the-IPA-module-in.patch
+cd2e4bceaca189ae17bc696a7fa2b308b5373a9b1183b302778243bb5eccf57b524545c8fcd37d70aba891b14cc949d1e502cea77a93487acdece7f69e010011  0052-ipa-mtk-isp6s-Parse-the-AAO-window-records.patch
+f1d079bbc9927b481d08414f2d73f97e6f5c4cbf522bea1758cfba8768f35ed4dee50eeddb6bac72bde806eab595ff158077c5d1cf24b8a00e34b46e58f36010  0053-pipeline-mtk-isp6s-Stream-NV12-and-raw-together-time.patch
+7aef143573dc85884ad90b873df42a2dd96f00d7d71c05282cdd48f846efa9b0dfbff0e61dc5d805f6d2b86cd3a355cbf3fb3c903ca42c0de20fdf706468d767  0054-pipeline-mtk-isp6s-Enable-the-sensor-link-and-take-e.patch
+08b152525b08a0a7c872cf89697ea98fceee70a20f8d077d8a6fb048b514ac1571b63607fc04bc085848f3b661c2c68f7e3e74e93971c39e5943238781fd9ca5  0055-pipeline-simple-Search-paths-through-an-ISP-last.patch
+a84dd1fa3eddb5256d94bd25048d04e08321d290777c357e580301c62e9298178f9e2721af709a87745d3258dc0c2950d10566e58ddb36065b7aad560c6f362a  0056-include-linux-Add-the-colour-matrix-to-the-MediaTek-.patch
+3ae0619b0360028f9f6ed87f84beaecc3e89c598a687a944d7aaf68336ad5a5db36297638687bedc9701eb5b3bc5a65db9f15865c81c10b0a34f9f3213044a53  0057-ipa-mtk-isp6s-awb-Apply-the-gains-through-the-colour.patch
+2dfc7b59943c4873f6fc2fdb137b1c761ce109626d17d97032ef10b2b83441e8b3d7a757c224938509e0fc12822925d53e10628e434383934b4d86d0a32dd857  0058-pipeline-mtk-isp6s-Report-the-orientation-the-sensor.patch
+4161b68a8ff80d0ad0d89172a76c79067ca85d4db30b1d0d92d233b856fa82af9a07e1359389c9b964c53cba76e533addf68e6dc89a50a83433684a9e8814c54  0059-pipeline-mtk-isp6s-Run-a-binned-sensor-mode-for-the-.patch
+dfde29b39f94e518dd830dcec35ebf1096340bc2c680e19041bb8793706554e820139378dea4e474e6bcbf8d3ff5a7be2f3daa3b3ab986a168429c4cc2edd2ac  0060-pipeline-mtk-isp6s-Turn-the-chroma-of-a-two-plane-NV.patch
+e7221632433f9d1116f70c08d17104fc4548e3a075268dbfe2c3682fccd0da4f1e5ae426f995a0e5d16183312c04436db1c443734fc6c85071da01126212f480  0061-ipa-mtk-isp6s-Add-the-colour-matrices-and-give-the-g.patch
+3e22d1e67b4909e12722a2cad0fc960c6e507673a077ba094788e762d6106b97d3ecda3d6e7f2a2bbc8e49c5a747db7f4d58f31c6d4bdef1c55f99e9998b7cc9  0062-ipa-mtk-isp6s-Apply-the-AGC-s-digital-gain-on-WB.patch
+0803df164555644b9c10bdb426e3fab2568f6a6af3d84c7b49abb05ac21175b20ba1eb8ea1bba7395a3608541f2280883b071eb7840a7cf73728d6d312368b23  0063-pipeline-mtk-isp6s-Report-the-sensor-s-properties.patch
+a100ca68a08a316181c089a1b623b208343ee52509486b192c95260223a4f07a9df9db79e288e4a68efeb9d73fb1643094eafffa862234b640680d6421f56b42  0064-pipeline-mtk-isp6s-Report-the-stream-formats.patch
+0459eb2be0c83d1148271b2ed2f33c2ad9628208d737b434232fd19aa9989ed7049911b5c4b93397116dc743c57f9eacacfed67ce7a859c8398ce5e1cf4673ea  0065-libcamera-Add-open-and-close-in-CameraLens.patch
+2dd5089c0b02d0326ac4999191aed7c0226fdb607d6dd2bac7cb9f9c5a8153c97047d0b93a179849da0a8e080fd5b95bd5804eaf47dc37cbe80e3d9cd50bc541  0066-pipeline-simple-Open-the-lens-only-while-the-camera-.patch
+634f202cb141eab84e7596cb0a6867bfa94cf0a353447fcac8533be81cace96f378f432e06504d6f97b255daa77353eb56e982ad61c147de10d46df0d99defab  0067-pipeline-mtk-isp6s-Close-the-lens-the-pipeline-does-.patch
+14dde265ac83c1a26369f9eda9883319534ebb831e0041b6eb47f38d11afa627ea276015cd675da2f7baaca1e8b828ba8f113781b18d1cb10dd748dbb00f60df  0068-pipeline-mtk-isp6s-Open-the-lens-only-while-the-came.patch
+0d1ea34a10ec58ac3feab0f88d95b3811f120df707136a0c914b25035932c396721e5acebced0f9608f10e6c5e50ea4791c6dd29ea374b459d2b2cfbbb47390f  0069-pipeline-mtk-isp6s-Measure-the-focus-and-drive-the-l.patch
+ee273e58e1e047e06cd63c61149dceb0a059856377ac00b6c878ac084a2e3337ea2b58bd4beab3f2b7f7cafc825c7c9883b2c6ea6741be952d81f8be219d5b09  0070-ipa-mtk-isp6s-Add-an-Af-algorithm.patch
+0460ef29e60f35db33292c6cf000301234534b1edaa0d2344400076e34a48276c8d3a8a371292df3871d576cf77aeac06113c7c72925ff61ed03f38222780847  0071-software-isp-Fix-DMA-output-allocation.patch
+56f20bd6f38595de495823cbfb7b00e486e7ad672083627fd08f6b1da20ae361fba92d66bcd9ba26d82d0cc9e5a2b39f0a14cb3411b9baf374d40357f8704086  0072-software-isp-Allow-correcting-the-GD2-binned-Bayer.patch
+c741570d38aacb12950aa8942d7e2e81e0f05c4e08f4886f472b5fd23f0bc4a28fd90db56bdc6ad8901d8429175c3888b60774f6d0f7e0cd9a7a2b80142b6cb7  0073-libipa-camera_sensor_helper-Add-S5KGN5SP-helper.patch
+6aadd74488c58f1edd17ea6df7f937a16dda04578a79d4f388875a5bbbade6985290d41e7f9738ee1ca545518b2893da8aac154a2a1af09d1fda2bbe19415e02  0074-libipa-camera_sensor_helper-Add-S5K3P9SX-and-S5KGD2SP03.patch
+b57d900dda0c08ec36e79a77f4af6005c740952592c64dc22156cf1cb9cd086a8d2d1b5d69586a21426b00cfe2cf036b3d4cfa632c3d0f16bfaaa30a060a0e6e  0075-ipa-libipa-af-Confirm-existing-single-shot-focus.patch
+b4f1354ba69cb1b483839321fd5370a1b411bba7e46d59376613a5512868a19865a1382ca3841ea1d2123578689add0000c9f56fde1336d33a37e5bf4f72fe41  0076-softisp-support-sensor-output-tone-curves.patch
+1c9345a42c50624cc1f9b4f1a270375749ebcf20cce0cd777dbb2479aa9a105ce49d333d889d7405aca3d3a2f9fed8c3194d85ef27eecf69b7dabbaffad1ab01  s5kjn1.yaml
+a9e2cfad7a92c8f63fd097fcd02dd64bd7782a64b543431536ec1480494091c2e3872206bfb7546981fd08593a42a2337270e4f3ff40787b938843503b0b3065  imx111.yaml
+048767d37e3692dcedc96451dd581e279bd168e4aa761970a4a6b1fea1b9a6ea40c67205c36d0b0b6b6f520ac8394127d274a177e0ed4decb1eae38b7c620a54  imx766.yaml
+ba0879adeff0052576d8839f3d07c7c5d085dc3f934bfb3b582cc037aa1b2f26712317a9dcce5f60d850657899d83f1565645cf327dd1aad43030aba6f518812  imx616.yaml
+60c6be7e7914d40ac62179d3a29c77d7668dc6ba52eb458aeab56d036a7b207e45f6cd6d5499f987b1f652ccf4fe9c0c6c5f8a2f477765516147e91c16485195  imx214.yaml
+33627f14e36795db05f5d67817c16f9f21aabb9a12b977b11496c5c9299feb9e909e04ae0075a372d1de4e546081d0495c85dd6042cf0427bae64982890a9f57  s5kgn5sp.yaml
+3ee5216e22a277bc3639c0016dd53fdc77db47c18973d8347d55d28521a0ec083ca60b246fa379b1c462bee0b8a4242b597b59afb2f2c09baa0fb3b0bee014de  s5k3p9sx.yaml
+eb210bdcd2a1a61769a7ac3e2fa191a362235f9a91bb42b49cdd3b8a3e81e15481152ed1deb56e70b75507b60f92c827be6b697b7d4363359a3a7a6fe1697bd0  s5kgd2sp03.yaml
+978f9f47f3cd7dd17803673692c85f7a5d747331458b5bbc44344df6ad4cd27c5f32592da4ec3514af19767eea73a6c12eb3786af94a43cf6400a1f5d2733188  s5k5e9yx04.yaml
 "

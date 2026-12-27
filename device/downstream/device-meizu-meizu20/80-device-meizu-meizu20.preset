@@ -80,3 +80,7 @@ enable meizu-gnss-qrtr-wait.service
 enable meizu-gnss-xtra.timer
 disable modem-gnss.service
 disable gnss-share.service
+
+enable fprintd.service
+enable 81voltd.service
+enable meizu-call-audio.service

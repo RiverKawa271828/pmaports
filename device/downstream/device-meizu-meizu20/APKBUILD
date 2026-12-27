@@ -31,7 +31,10 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=116
+pkgrel=120
+# r119: bridge ModemManager calls to the protected AudioReach path via Plasma CallAudio.
+# r118: active-seat access to the system DMA heap for libcamera SoftISP.
+# r117: early SSC, bounded WoWLAN, NXP NCI and Meizu SoftISP settings.
 # r115 (2026-12-12, 全新装机开机回归): meizu-wowlan.service 摘 netdev 设备单元依赖
 # （udev 把 wlan0 改名 wlp1s0，sys-subsystem-net-devices-wlan0.device 永不出现，
 # 90s job 超时拖住 multi-user.target：r184 全新 rootfs 进桌面 102s，日志实锤
@@ -72,7 +75,8 @@ pkgrel=116
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
-options="!check !archcheck !pmb:crossdirect"
+# Preserve the signed QFS4008 firmware and prebuilt HAL byte for byte.
+options="!check !strip !archcheck !pmb:crossdirect"
 # usb-moded: re-binds the configfs USB gadget on cable replug/udev events.
 # The initramfs only sets the gadget up once per boot; without usb-moded a
 # physical replug left usb0 dead until a cold boot (observed 2026-09-27).
@@ -440,6 +444,15 @@ depends="
 	rmtfs-systemd
 	rmtfs-udev
 	modemmanager
+	81voltd
+	81voltd-systemd
+	callaudiod>=0.1.99-r2
+	pulseaudio-utils
+	alsa-utils
+	fprintd
+	fprintd-systemd
+	libfprint>=1.94.9-r111
+	libfprint-udev
 	modemmanager-systemd
 	modemmanager-udev
 	postmarketos-base-ui-modemmanager
@@ -451,7 +464,7 @@ depends="
 	ofono
 	megapixels
 	i2c-tools
-	meizu20-tools
+	meizu20-tools>=0.2.0-r54
 
 	v4l-utils
 	strace
@@ -459,13 +472,19 @@ depends="
 	gwenview
 	kalk
 	qrca
-	libcamera
+	libcamera>=999990.8.0_git20261118-r23
 	libcamera-ipa
 	libqmi
 	curl
 "
 makedepends="devicepkg-dev libqmi-dev glib-dev"
-	source="
+source="
+	fprintd-vdev.conf
+	marathon-fp-hal.service
+	hal.conf
+	marathon-fp-hal
+	qfs4008-tee-probe
+	fingerprint.elf
 	deviceinfo
 	modprobe.conf
 	60-meizu20-uinput.rules
@@ -500,6 +519,7 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu-sensors-root.tgz
 	meizu-sensorspd.service
 	72-meizu20-fastrpc-sensorspd.rules
+	libcamera-configuration.yaml
 	meizu-sensors-ready.sh
 	meizu-sensors-ready.service
 	meizu-sensors-barrier.sh
@@ -513,6 +533,11 @@ makedepends="devicepkg-dev libqmi-dev glib-dev"
 	meizu-sndcard-bind.sh
 	meizu-audio-route.sh
 	meizu-audio-route.service
+	meizu-call-audio
+	meizu-call-audio.service
+	voice-earpiece.mzv
+	voice-speaker.mzv
+	voice-tx.cal
 	meizu20-spk-mono.pa
 	meizu-spk-default.sh
 	meizu20-spk-default.desktop
@@ -564,6 +589,24 @@ build() {
 }
 
 package() {
+	install -Dm644 "$srcdir/fprintd-vdev.conf" \
+		"$pkgdir/usr/lib/systemd/system/fprintd.service.d/50-meizu20-vdev.conf"
+	install -Dm755 "$srcdir/marathon-fp-hal" \
+		"$pkgdir/usr/bin/marathon-fp-hal"
+	install -Dm755 "$srcdir/qfs4008-tee-probe" \
+		"$pkgdir/usr/bin/qfs4008-tee-probe"
+	install -Dm644 "$srcdir/fingerprint.elf" \
+		"$pkgdir/usr/lib/firmware/qfs4008/fingerprint.elf"
+	# This is a signed TrustZone firmware image, not a Linux executable.
+	# Keep the path used by the installed HAL and existing configurations.
+	mkdir -p "$pkgdir/usr/lib/qfs4008"
+	ln -s ../firmware/qfs4008/fingerprint.elf "$pkgdir/usr/lib/qfs4008/fingerprint.elf"
+	install -Dm644 "$srcdir/hal.conf" \
+		"$pkgdir/etc/marathon-fingerprint/hal.conf"
+	install -Dm644 "$srcdir/marathon-fp-hal.service" \
+		"$pkgdir/usr/lib/systemd/system/marathon-fp-hal.service"
+
+	install -Dm644 "$srcdir/libcamera-configuration.yaml" "$pkgdir/etc/libcamera/configuration.yaml"
 	devicepkg_package $startdir $pkgname
 	install -Dm644 "$srcdir/modprobe.conf" \
 		"$pkgdir"/etc/modprobe.d/50-meizu20-blacklist.conf
@@ -593,7 +636,7 @@ package() {
 		"$pkgdir"/usr/lib/meizu20/meizu-bind-988000.sh
 	for u in qbootctl-meizu meizu-touch meizu-amps meizu-audio meizu-retimer \
 		meizu-noswr meizu-quiet meizu-memsleep meizu-grow-rootfs \
-		meizu-wowlan meizu-dsp-mount devshell meizu-sndcard-bind meizu-audio-route; do
+		meizu-wowlan meizu-dsp-mount devshell meizu-sndcard-bind meizu-audio-route meizu-call-audio; do
 		install -Dm644 "$srcdir/$u.service" \
 			"$pkgdir"/usr/lib/systemd/system/$u.service
 	done
@@ -705,6 +748,12 @@ package() {
 	# pulseaudio owns the PCM, this owns the mixer state.
 	install -Dm755 "$srcdir/meizu-audio-route.sh" \
 		"$pkgdir"/usr/lib/meizu20/meizu-audio-route.sh
+	install -Dm755 "$srcdir/meizu-call-audio" "$pkgdir/usr/lib/meizu20/meizu-call-audio"
+	install -Dm644 "$srcdir/voice-tx.cal" "$pkgdir/usr/lib/firmware/qcom/sm8550/meizu/voice-tx.cal"
+	for route in earpiece speaker; do
+		install -Dm644 "$srcdir/voice-$route.mzv" \
+			"$pkgdir/usr/lib/firmware/qcom/sm8550/meizu/voice-$route.mzv"
+	done
 	# r48: sound card attach floor as a real script (verify-retry loop);
 	# the unit file just points at it now.
 	install -Dm755 "$srcdir/meizu-sndcard-bind.sh" \
@@ -851,15 +900,21 @@ package() {
 }
 
 sha512sums="
-dead2c8dcb7063c1d54fde1b9ecdc9db65a438acff9e79e57e317be9c83534f4d608b1822904b0f8273ce0ead75461253923043f460570d4e84fb087085f2566  60-meizu20-ir.rules
+e6f419ddc7073856663605926b2e7b63d9d658c5b11bf781aee65125a7bde995614cb79ea1c9fa105a9e2788126b2fa0804c6f7e1f5509e610a350b77c1c75bd  fprintd-vdev.conf
+13b85c3671dfe0a3d0bc426f3fb58eae7b5fd7ca04fc9ec51b916c5548fc462e81ec8014a4f6afe479b9fb08cdb72636fea0c4b435e309e9cfde74003af6d0b2  marathon-fp-hal.service
+8f3fea2d8ce3b3800134de5f6c4889bed1fd0ad529926524a51036efbe4a0b74e0c1ac3be862a84d4afb357a1a79d9c20377aceaba5be0e7ab1b325378efea3f  hal.conf
+cce87ca127b1d907622c6340d329a9f849f840f7b66a8b2b6da5ad009dcf2f8dbbc1da50d08732707ce48ad2a22611c0bb01bb015827d474700fc08fb219009c  marathon-fp-hal
+4080c209548d5ca3b43e2b9ab13d832eadce1f1ae097c88ca2db287c35166023439ce48752a6e47bb94046417c81c817cf75dd5d5600aae3484ed3b3beaf7c14  qfs4008-tee-probe
+dab0a7a61bfc1f251bf0ad4844cbf6dd7a95d9939be29326760113be0a6ed1aa426634e908de518fb4279e261a14e9c33bd0a34d0ac1cfe214232739a1b51215  fingerprint.elf
 baf030d563372c7ea2872d76e9dbaaec1bc0807bbe758187e63c3b70b9cc1ecdfae67c9e0356d3ba4656ab7ea2a95eb7825c5c6cfbe04681913f1e847f38a412  deviceinfo
 2ca3f09a3820c49ea70922c5c52dd14a76ef399deff5858331aa0f628772243bb32103f9d5c3da1ea0d7e92fef5304bce642120e625a360e29da17c25a90b249  modprobe.conf
 aa684e2cb113d7abe78b45935d52b9bf38b0660198ae43be3ad4d7176f4ad7eaa9ad974a574bb2afa99a34560774cf1646d38ac08242cca00a6ee0612dfd5304  60-meizu20-uinput.rules
+dead2c8dcb7063c1d54fde1b9ecdc9db65a438acff9e79e57e317be9c83534f4d608b1822904b0f8273ce0ead75461253923043f460570d4e84fb087085f2566  60-meizu20-ir.rules
 210e6694e0373e5d4f3615fa667e4f884dd48a9a375962fb30071f13d5190375f6ea5b2b7b2e593d7fa58a4f56855e0a9d2d1813c3e943bc9df48c89fab5bb2f  meizu20-uinput.conf
 1cfbc57174ea14cc0771dba916343bc41a703d046e3be38bad893eb71539ecf58c18108fba2bdf7fcea461d0d934b38dcb4161816984bce5fbb84e4eeaf281ca  70-meizu20-vibra.rules
 c33bd7cb8e0054144701c76db456c64c92f3631dabfd481a9ad47319a8edd868302514b2c692d2050d25c4cf4df34f82df5d1a7994436a591cc185e8ee7400b1  qbootctl-meizu.service
 c979e37311a45a64500f7b405f6f78ccbf718eadc3f9b9444e654ec204d6d7a009b04aa3c9d38c40e8221dbe886e105018c70d9418cf12e88a51af7622f4c944  71-meizu20-fastrpc-rootpd.rules
-148b91a5c67811343b7500aa1639999edc4c6659e22621a4f24c016065ba81cadb0fd8669acf5b23cca4dd8af2d465c824ab1520e63a6a9ca3ee90085dc547f2  80-device-meizu-meizu20.preset
+cb71487739563381fcb3c1f2927f7f4a8f075c0d55ba26df931713c282acf4ebb577227856084f6222e510b1743e4348d2a2e2f781c72ae29ab3d59266c892fd  80-device-meizu-meizu20.preset
 6386e9dc7f9dbfa83abd81bd4786c39c365f0dd91cf5ec85d601c23860840da15026ea5e741cfcc7682b42e08e89f886fdbcee641358077d5e527a7293c7fe57  meizu-touch-load.sh
 48ef95afe39a985a923e786813bd822bd08afdf1702edb32f3ae25962bd92069ba3d4f65564aabf67e894bd296b59998035518fa7c75b56df8a138ad15a2e9a1  meizu-amps-load.sh
 c1ca27a3f131ab18a8f1acaaeb52538648a562f50f6b94b954e782c02acaeb3e835b6fd6992e0a8c2b61783df388e8e4cb5dfa930557b51294ba7b6dd76451bc  meizu-audio-load.sh
@@ -871,7 +926,7 @@ d4f96514f68c662937f844b5a32e4461b77fa247b0c328629a1ae3d8bb16cffde76be6c119224f98
 742ba2dd20f04133361adb1574f17eb7631ea3099e17e8ee2925001a675e0347c5c30a9e073343b1d38dffc367d23d809eb6ed2f091f2e5c61a45dd637c97774  meizu-noswr.service
 af0221ede8c923a5556a43e5ce95643e3a43abd84267ba61c48e39b88f1a1e6bc835fbfb29fb0cc1dfa15b207d37783965e974be4d97df7780b14d5c5ba7a5c0  meizu-quiet.service
 139861422e67dde7bcb13b430ff57017f8d731c48f349e2c668f20fac31043563682a2e67d6727bac283115239d2c0906178a7efa25b493361e7647b4487dc26  meizu-memsleep.service
-dba4f2de25539504a68a80c54f1af3ec692a09679ec5b3f64d423a855fab09f16c655a310fcff05d9b643d0983aba438ef9ebf586fffeba2b8c47b684eec90da  meizu-wowlan.service
+48db285cf6f9b641520c2f0f4e1cb5e99971c637bfcb7d396e2c90a5a3225aa4f349102dbff4efe32638a4b6bf3c440033c12d16132ef2f5c6e93e7b61cd4b9f  meizu-wowlan.service
 aef03c236f25dd9fe445bd7ad0f17e3ef08ce5a2ae1d8e96e60c54c645c23e7ca7ab4850f19db667cfaa448f520434ba60efe15205a1aeaf984698a6d033bbb0  10-meizu-no-watchdog.conf
 590870cf1a1a649e1a8172d2b2b96cf174863ab176c488256c972c7669d189447b16b17f6405ab018442022305860296d960b199903cfea9922d45453676ecce  10-meizu-watchdog-relax.conf
 2460cc1105306e6c058c4fada082b6942176ce00da00e1db197e997e9e7ef36901dd88ace9a8c0057c98ee7d92049e878bc94da086001394758a8925da18d853  10-meizu-journald-sync.conf
@@ -885,12 +940,13 @@ fef61344781e2847dc390a180683ea2cfaa22ed6668ded78f2db5f5878903f26e892fd30e8c2d6cc
 4761799a99b6ef16d127cce87c0deca7fb4ca011cac976c87059ff203bed540ac6475e6eceabafc0e8677acb81713d2f65dfea325d160065c34934a8940e6f66  meizu-sensors-root.tgz
 6ed2a948dd0cbfdec531426102422c281a9e55a103cb44f29dc7b7c335052a987443b10d24738b209716bfad8981919025f85b717b4bab4c03d7af1f050812e9  meizu-sensorspd.service
 4657aceaca40f66fcb7a4dc7fce117ac6b3cabe449ee3aa1a37751ae90c1b03470b9225182f9ec100efc1dfa6d7db1d710960401a728c6a196a444d60149520b  72-meizu20-fastrpc-sensorspd.rules
-8ec0af5e241332999a3d2d13e187d6f858f8226e4c513828f76f4ae59186a20f3c3056d0a93103ed053905a462ad817e1b500c8148de782a33c6823862d9d03e  meizu-sensors-ready.sh
+7ce42562a67a57a64a6d4a580f518260f56fa0d95d74af1836e6b188066931a6027a1366a32a1846edf310596cc0cbf958797f6dfee80c83a154f90989506237  libcamera-configuration.yaml
+9e77a3911bd9b46224faecd375d78b01f875df23b007412d9277bf141fce55d5e1301b5166baae21f156f0cfd3f3c7378518dacbba3820b22672c85982f1df1e  meizu-sensors-ready.sh
 4689a68dbcf154cd1cb7c417dab199ae71fca3f384e111961678afabcf7fa1a1482770b03e376352942d8d43286fd42628e479b9935922941f1ffc734687ee2d  meizu-sensors-ready.service
-6fbcb4544941410a661324cf63cdc7e63871b0a46ef40fbc81101f6cbfa053bb24d85d10535f6f0126935cecbd667705e4c06285fc7922b8025cf8e78e18b24c  meizu-sensors-barrier.sh
+7836926da80a1030c47fc3560abccdede475054cd69393ec8b93cac1b0176aea3f6fe99d4c557fcfa635a0b233d95ee12055b58a18eeb16197efbab432bd041f  meizu-sensors-barrier.sh
 c9d92680b13dbaed60abf91fe206d6101a888f8353188bba203726bf583ddf1d72ae164207708d1bf3f76445d7f0ae76f9d62e4790a7e38f98867dc9138370c2  meizu-sensors-barrier.service
 2cdfc46332e4e3713efad31de9b9e3998f2d36a4e11190ba107ed2401413206e75388905e3d4efd557351e91fefa18a66d9d626f82735201bc930b16684a0de0  meizu-sensors-ordering.conf
-06c9df0daa1f9d90ed1f53415214cc9bd1124a2d5209695bce08ee3e793bd5acb145df9690594df6bd8411e5b2baee8d8b62b178748bbe7e5866d2a939b8f271  meizu-bind-nfc-haptics.sh
+b147413c4f0b25436494748e7c0d9cacac9d9bd546c81f9cfe3bfdc10d3b1bdb049d6d95b4511ef51f5278f5e61ec8e9f284bfcce9f09d3667aed584f63bf56b  meizu-bind-nfc-haptics.sh
 df31b2575dad8c2e69656e2eefdc0b2e9ee3c44286b32f23dc38073ed85c44ac229324408044917d3f649761d38530602fa213447d5106aa59809daacaa1b848  meizu-bind-nfc-haptics.service
 f41a861998464118829acab174013f051eadb2b4c73a4e769b4dc4bd7e361dd1a21f5e3daf3f26c490b520fdf5ec26a7fe2131cd165ee25689940b08134977f3  70-meizu20-neard.rules
 473d055de930e11ccb88d2d5749529d26faef0f9633f1f81a32a314641160f6d1a01b8566261cfe31c40e99eb292a95a7eeec589673dc5f4bb5a0a95bbab6167  meizu20-neard.conf
@@ -898,12 +954,17 @@ f41a861998464118829acab174013f051eadb2b4c73a4e769b4dc4bd7e361dd1a21f5e3daf3f26c4
 8d77a222411259b81b86c554b5030a7b2e5765d71343448bcdd3d500ed3a0c3c90b6382afaa5bbd88baebcb582175d781aab30e9d0e43f6e71d483f87f1909d3  meizu-sndcard-bind.sh
 061cf78a6c627da2cf8b8b1cbed4405505842a1ac8bfd1b3a769ba3407b205f36075dead7f23f9eda0720bacd1d260a0a129f20a5290dadc098c4126a4640068  meizu-audio-route.sh
 83c1bbb6022dc97d2c36e8da8f69ac05033c4eb924dc33ddcbd73e40d538cdbbbb81d88279530c7f45f259b019c6a81f56b5374b2072bb5c2ccb8862dd30f4a3  meizu-audio-route.service
+cccf30cc5720c29ffb43799bc51ce18bd27f41a90f3c41d080fb37eaf9c679eb5fa01e90014159d9319a3d129881046af7ac6fa993565785dce9166e00cdb33e  meizu-call-audio
+098b4fb4a5fffc838ccc935cd572945da09af8c3cc68fbdbb6554001773642831eec95b3d84d32a4220a929f68069ff6a8f81a58427a12ad2a9e912b66a1b280  meizu-call-audio.service
+e6d96e677a1544fb9396af78e1447e2dfae42ff1ac40842e5ab449985484f6b3020bbcf15efeb49d15c100d92872ac2d635684239a26690e90f3cd76852176bc  voice-earpiece.mzv
+7938840750628e6b0781a6d0aeb3a5b5524ee4aeee15ae84c3822a318dfef8577c1e64f379e49af77d2e4b1c9220e2afc4466d97ebb48367893a236f247e5115  voice-speaker.mzv
+2fa194f6ac4a4e27f16607a948ef7d1e1de8122fc7c64a6d5123733b8b7a922d3ae68a2a3ec75e239dd7d731e6c15a3b395929ccafa49ce3eb8ed16ba4b7ad16  voice-tx.cal
 7ffcd7cfa882e7413e43da29036dfb249ed8342cbe8c6637d7f9890348573069b8765973089a151bcd6bfbad01d9e440b64915460b4d3534afd1b58df9374107  meizu20-spk-mono.pa
 ed594130babbb6fee26e09656baa70ae97f2653c50abce509140c7f955e640b8c02cdb83a0a8a5a2e7a3eecdf64f176f003ab50567a6929412c97b92f25cfb6b  meizu-spk-default.sh
 0d1d5c353535f297498c7863e9ee53183d82c92cdc79f0ee41cd199fcd742ae6f9e4da2ce26cc3a7321db9c33b0056d37fc8f4069fc55f229c9a418f93141856  meizu20-spk-default.desktop
 d3ddf06d51b7220a28ad2f4722ab5cd5b8e589c3570574ad5ba81c3b825d74b7c768c5831a927ad2cf06f917fc0fb2d3cd479c0e67fd032e3019f854ea5bbcd8  ddcutilrc
 145cf3cf519836c127a1a01e34fc53422f031ccb685b1651f56512837d54789bf4f41dc63e3f2a74a5124e8a2819b93da93410a1441c4f0387050977c4861e53  61-meizu20-i2c-uaccess.rules
-3cfef689f0698a1c2f0c33859183f5c8168d989c4cb804c17a0d2039569daacf8e8502cc312bd9204940f74a96221eb4bb797989bb41add634ce878989cd7c8c  73-meizu20-dma-heap.rules
+ac1ea26437f7543912582fbe7ca6fe01e7ff97447fe3ea2311657fcd64cf49fd415a6cc387d933409ed8e05d08cdb583f5e2708891f0002b378f6613a181b829  73-meizu20-dma-heap.rules
 6c99adc35a7c5d96808ce2f4344550023c43030efb7485f0b06737fceb42247aa4d004d1fd5c4843a53ad19d69ca410502f709f930c2cb9bf1cf06b20e0416df  nm-initrd-generator.sh
 8f09477e3c181ab83276f5bb251e545e2132865c80b3ded91a374797140f7947f6350388ce9d207224c74b3596741a3fc7cfc474b463a830a607d151c20679fc  fingerprint-auth
 8f09477e3c181ab83276f5bb251e545e2132865c80b3ded91a374797140f7947f6350388ce9d207224c74b3596741a3fc7cfc474b463a830a607d151c20679fc  smartcard-auth

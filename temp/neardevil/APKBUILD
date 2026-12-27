@@ -1,0 +1,29 @@
+# Maintainer: nura-meizu-m2381 <dev@nura-meizu-m2381.invalid>
+pkgname=neardevil
+pkgver=0_git20261227
+pkgrel=0
+pkgdesc="Plasma NFC integration for neard"
+url="https://invent.kde.org/vkrause/nfc-integration"
+arch="aarch64"
+license="LGPL-2.0-or-later"
+depends="neard qt6-qtconnectivity-nfc"
+install_if="device-meizu-meizu20 plasma-mobile"
+makedepends="cmake ninja extra-cmake-modules qt6-qtbase-dev qt6-qtdeclarative-dev
+	qt6-qtconnectivity-dev bluez-qt-dev kcoreaddons-dev kcontacts-dev kdbusaddons-dev
+	kguiaddons-dev ki18n-dev networkmanager-qt-dev knotifications-dev libplasma-dev"
+options="!check !pmb:crossdirect"
+_commit=bbdc39b8e4c9c5208f0eb7b892fce228619b1ead
+source="nfc-integration-$_commit.tar.gz::$url/-/archive/$_commit/nfc-integration-$_commit.tar.gz"
+builddir="$srcdir/nfc-integration-master"
+
+build() {
+	cmake -B build -G Ninja -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=lib \
+		-DCMAKE_BUILD_TYPE=Release -DBUILD_TESTING=OFF
+	cmake --build build
+}
+
+package() {
+	DESTDIR="$pkgdir" cmake --install build/src/neardevil
+	DESTDIR="$pkgdir" cmake --install build/src/applet
+}
+sha512sums="c95e9aeaab5ee705fd3dcc9e543a8a65e2a70453282919302b512e93b602b7c22e3a8acfa73f60beaf3b8dc1f255adf89ee5c2192ca048d1cf6db4412a1ebbb1  nfc-integration-bbdc39b8e4c9c5208f0eb7b892fce228619b1ead.tar.gz"

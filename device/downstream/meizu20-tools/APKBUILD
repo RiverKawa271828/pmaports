@@ -26,33 +26,25 @@
 # r49-r51 history: see git log / release notes (svqmi raw-QRTR BeiDou SV
 # piggyback, svqmi-test headless harness, sticky GPS switch + 5 s rate pin).
 #
-# Source layout (repo split, 2026-12-06, plan C): the canonical dev tree is
-# the independent repo github.com/RiverKawa271828/meizu20-tools. Every
-# source change ships as git tag v<pkgver>-r<pkgrel> with a deterministic
-# `git archive` tarball attached to the matching GitHub Release; this
-# APKBUILD pins that asset by URL (byte-stable, checksum-safe). Release
-# ceremony = script/release.sh in the source repo. pmaports stays
-# self-contained: CI rootfs builds pull meizu20-tools through device-package
-# dependency resolution, which fetches the pinned URL — no CI wiring needed.
+# Match Marathon r53 sources while retaining Plasma's Kirigami frontend
+# and desktop polkit rules. The commit archive has a different directory
+# name from the earlier release tarballs.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=52
+pkgrel=54
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
 arch="aarch64"
-triggers="meizu20-tools.trigger=/usr/bin"
+triggers="meizu20-tools.trigger=/usr/bin:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
 depends="kirigami kirigami-addons libssc iproute2"
 options="!check !archcheck !pmb:crossdirect"
 makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev linux-headers"
-# ── release pin — script/release.sh in the source repo owns these two ──
-_rel=52
-source="$pkgname-$pkgver-r$_rel.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/releases/download/v$pkgver-r$_rel/$pkgname-$pkgver-r$_rel.tar.gz"
-# Scratch redirect keeps the in-place aport dir safe when abuild runs
-# directly in the aport dir (device-side build path); URL sources download
-# into SRCDEST and unpack here.
-srcdir="$startdir/abuild-scratch"
-builddir="$srcdir/$pkgname-$pkgver-r$_rel"
+_commit=9cc900800c04e0233f08075b0c1b0251897a09dc
+source="$pkgname-$_commit.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/archive/$_commit.tar.gz
+	meizu20-tools.trigger
+	"
+builddir="$srcdir/$pkgname-$_commit"
 
 build() {
 	# C engine: explicit list — ringlight-sensor.c must NOT glob in (it
@@ -98,6 +90,14 @@ package() {
 	install -Dm644 "$builddir"/gui/NetworkPage.qml \
 		"$pkgdir"/usr/share/ringlight/NetworkPage.qml
 	# Older pinned releases predate the NFC page.
+	if [ -f "$builddir"/gui/FingerprintPage.qml ]; then
+		install -Dm644 "$builddir"/org.meizu20.tools.fingerprint.policy "$pkgdir"/usr/share/polkit-1/actions/org.meizu20.tools.fingerprint.policy
+		install -Dm755 "$builddir"/meizu20-fingerprint "$pkgdir"/usr/libexec/meizu20-fingerprint
+		install -Dm644 "$builddir"/gui/FingerprintPage.qml "$pkgdir"/usr/share/ringlight/FingerprintPage.qml
+		install -Dm755 "$builddir"/install-fingerprint-ring "$pkgdir"/usr/libexec/meizu20-install-fingerprint-ring
+		install -Dm644 "$builddir"/gui/LockFingerprint.qml "$pkgdir"/usr/share/ringlight/LockFingerprint.qml
+		install -Dm644 "$builddir"/gui/FingerprintRing.qml "$pkgdir"/usr/share/ringlight/FingerprintRing.qml
+	fi
 	if [ -f "$builddir"/gui/InfraredPage.qml ]; then
 		install -Dm644 "$builddir"/gui/InfraredPage.qml "$pkgdir"/usr/share/ringlight/InfraredPage.qml
 	fi
@@ -135,10 +135,11 @@ package() {
 		"$pkgdir"/usr/lib/ringlight/led-helper
 	install -Dm755 "$builddir"/svqmi-test \
 		"$pkgdir"/usr/lib/ringlight/svqmi-test
-	install -Dm755 "$builddir"/meizu20-tools.trigger \
+	install -Dm755 "$srcdir"/meizu20-tools.trigger \
 		"$pkgdir"/usr/bin/meizu20-tools.trigger
 }
 
 sha512sums="
-a607abbe74f6be99e860dada1f51d8f239d454407247fed4eb097794dd6271093d7ce4bf3334c0afe86679cbd885ea068e5a8fcab3502620445ef5ef98aa1034  meizu20-tools-0.2.0-r51.tar.gz
+f719ade40085e9b5cb696d5218fd132eb98fe97ae3deb4fd6f0198de0c221849c85f3cb2580cbf3f8cb15cb668899c119c7ad8a99817d4dd7c8e615fd00c989e  meizu20-tools-9cc900800c04e0233f08075b0c1b0251897a09dc.tar.gz
+bbd3c3dfdaedb0b4c81dc8a333025f85c6d36966116c514d9be85a3c79fdfc00ffcc869675bc71c281c0ca841d4c8e9d1027c68948d15f87d252ec3fc83c2a62  meizu20-tools.trigger
 "
