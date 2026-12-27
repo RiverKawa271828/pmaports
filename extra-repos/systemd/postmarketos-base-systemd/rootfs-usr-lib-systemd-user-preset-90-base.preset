@@ -16,10 +16,13 @@ enable systemd-tmpfiles-clean.timer
 enable xdg-user-dirs.service
 enable usb-moded-notify.service
 enable io.github.kolunmi.Bazaar.service
+enable clampazzo.path
 
 # GNOME
+enable gnome-clocks.service
 enable gnome-keyring-daemon.service
 enable gnome-keyring-daemon.socket
+enable oo7-daemon.service
 enable sm.puri.Chatty-daemon.service
 
 # xfce4
@@ -33,3 +36,7 @@ enable phosh-os-updater.service
 
 # Plasma
 enable drkonqi-coredump-launcher.socket
+
+## steamos / opengamepadui
+enable steamos-manager.service
+enable decky-loader.service
