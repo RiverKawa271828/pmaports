@@ -31,8 +31,8 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=122
-triggers="$pkgname.trigger=/usr/share/plasma/mobileinitialstart/org.kde.plasma.mobileinitialstart.cellular/contents/ui"
+pkgrel=123
+triggers="$pkgname.trigger=/usr/share/plasma/mobileinitialstart/org.kde.plasma.mobileinitialstart.cellular/contents/ui:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
 # r119: bridge ModemManager calls to the protected AudioReach path via Plasma CallAudio.
 # r118: active-seat access to the system DMA heap for libcamera SoftISP.
 # r117: early SSC, bounded WoWLAN, NXP NCI and Meizu SoftISP settings.
