@@ -97,6 +97,10 @@ package() {
 		"$pkgdir"/usr/share/ringlight/GnssPage.qml
 	install -Dm644 "$builddir"/gui/NetworkPage.qml \
 		"$pkgdir"/usr/share/ringlight/NetworkPage.qml
+	# Older pinned releases predate the optional NearDevil switch.
+	if [ -f "$builddir"/gui/NfcSwitch.qml ]; then
+		install -Dm644 "$builddir"/gui/NfcSwitch.qml "$pkgdir"/usr/share/ringlight/NfcSwitch.qml
+	fi
 	install -Dm644 "$builddir"/gui/CompassDial.qml \
 		"$pkgdir"/usr/share/ringlight/CompassDial.qml
 	install -Dm644 "$builddir"/gui/BubbleLevel.qml \
