@@ -35,6 +35,31 @@ index 3cefae1..2da49e5 100644
  			FormCard.FormButtonDelegate {
  				text: qsTr("Light Show")
  				description: !ringctl ? "" : ringctl.bootMode === "off"
+diff --git a/gui/NetworkPage.qml b/gui/NetworkPage.qml
+index 9f73b3f..90e30cf 100644
+--- a/gui/NetworkPage.qml
++++ b/gui/NetworkPage.qml
+@@ -1,8 +1,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ // NetworkPage.qml — one screen: interfaces (WiFi / USB NCM / cellular) with
+ // IPv4+prefix, IPv6 and link state, then default route / DNS. Read-only:
+-// netctl polls QNetworkInterface + /sys/class/net operstate + `ip route`
+-// + /etc/resolv.conf every 2 s (no privileges, no external calls).
++// Read-only asynchronous ip snapshots while visible in the active app.
+ pragma ComponentBehavior: Bound
+ import QtQuick
+ import org.kde.kirigami as Kirigami
+@@ -10,6 +9,10 @@ import org.kde.kirigamiaddons.formcard as FormCard
+ 
+ FormCard.FormCardPage {
+ 	id: page
++	readonly property bool watching: visible && Qt.application.state === Qt.ApplicationActive
++	onWatchingChanged: if (netctl) netctl.watch(page, watching)
++	Component.onCompleted: if (netctl) netctl.watch(page, watching)
++	Component.onDestruction: if (netctl) netctl.watch(page, false)
+ 	title: qsTr("Network")
+ 
+ 	FormCard.FormHeader { title: qsTr("Interfaces") }
 diff --git a/gui/SelfCheckPage.qml b/gui/SelfCheckPage.qml
 new file mode 100644
 index 0000000..fc687e7
@@ -281,10 +306,185 @@ index 0000000..66787cb
 +    }
 +}
 diff --git a/gui/main.cpp b/gui/main.cpp
-index e491fd9..0ff9550 100644
+index e491fd9..0d3a970 100644
 --- a/gui/main.cpp
 +++ b/gui/main.cpp
-@@ -1215,6 +1215,159 @@ private:
+@@ -61,6 +61,8 @@ extern "C" {
+ #include <QObject>
+ #include <QTimer>
+ #include <QElapsedTimer>
++#include <QSet>
++#include <QEventLoop>
+ #include <QNetworkInterface>
+ #include <QAbstractSocket>
+ #include <QJsonArray>
+@@ -768,12 +770,9 @@ private:
+ 	QString m_constellations;
+ };
+ 
+-/* Network details page data source (r35, 2026-12-01).  Read-only view of the
+- * kernel's view of the network: QNetworkInterface for names/flags/addresses,
+- * /sys/class/net/<if>/operstate for the link state, `ip -4 route show
+- * default` for the gateway and /etc/resolv.conf for DNS.  2 s poll; no
+- * privileges, no external calls.  Interfaces without an address are skipped
+- * (the device has dozens of dormant rmnet netdevs). */
++/* Poll only while a network view is visible. During Wi-Fi resume even an
++ * ip link query may block on RTNL. Bound the entire asynchronous snapshot
++ * and never queue a second child while the first is still exiting. */
+ class NetCtl : public QObject {
+ 	Q_OBJECT
+ 	Q_PROPERTY(QVariantList interfaces MEMBER m_interfaces NOTIFY changed)
+@@ -782,28 +781,74 @@ class NetCtl : public QObject {
+ 	Q_PROPERTY(QString updated MEMBER m_updated NOTIFY changed)
+ public:
+ 	explicit NetCtl(QObject *parent = nullptr) : QObject(parent) {
+-		m_timer = new QTimer(this);
+-		connect(m_timer, &QTimer::timeout, this, &NetCtl::refresh);
+-		m_timer->start(2000);
+-		refresh();
++		retry.setSingleShot(true);
++		timeout.setSingleShot(true);
++		connect(&retry, &QTimer::timeout, this, &NetCtl::refresh);
++		connect(&timeout, &QTimer::timeout, this, [this] {
++			cancelled = true;
++			query.kill();
++		});
++		connect(&query, &QProcess::errorOccurred, this, [this](QProcess::ProcessError error) {
++			if (error == QProcess::FailedToStart) complete(false);
++		});
++		connect(&query, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
++			if (cancelled || code != 0 || status != QProcess::NormalExit) {
++				complete(false);
++				return;
++			}
++			output[step] = query.readAllStandardOutput();
++			if (++step < commands.size()) {
++				query.start("ip", commands.at(step));
++				return;
++			}
++			publish(output[0], output[1], output[2]);
++			complete(true);
++		});
++	}
++
++	Q_INVOKABLE void watch(QObject *page, bool visible) {
++		if (visible) {
++			if (pages.contains(page)) return;
++			pages.insert(page);
++			if (pages.size() == 1) refresh();
++		} else {
++			pages.remove(page);
++			if (!pages.isEmpty()) return;
++			retry.stop();
++			if (pending) {
++				cancelled = true;
++				query.kill();
++			}
++		}
+ 	}
+ 
+ 	Q_INVOKABLE void refresh() {
+-		/* QNetworkInterface returned 0 interfaces and `ip -j` JSON came back
+-		 * empty inside the app (2026-12-01) while `ip route` worked, so use
+-		 * the plain -o text output on the same QProcess path. */
+-		auto run = [](const QStringList &args) -> QByteArray {
+-			QProcess p;
+-			p.start(QStringLiteral("ip"), args);
+-			if (!p.waitForFinished(3000))
+-				return {};
+-			return p.readAllStandardOutput();
+-		};
+-		const QByteArray addrOut = run({QStringLiteral("-o"), QStringLiteral("addr"),
+-						QStringLiteral("show")});
+-		const QByteArray linkOut = run({QStringLiteral("-o"), QStringLiteral("link"),
+-						QStringLiteral("show")});
++		if (pending || pages.isEmpty()) return;
++		retry.stop();
++		pending = true;
++		cancelled = false;
++		step = 0;
++		timeout.start(3000);
++		query.start("ip", commands.first());
++	}
++signals:
++	void finished(bool success);
+ 
++private:
++	void complete(bool success) {
++		timeout.stop();
++		pending = false;
++		if (!pages.isEmpty()) {
++			if (!success) {
++				m_updated = tr("Unavailable · last successful update: %1").arg(lastSuccess);
++				emit changed();
++			}
++			retry.start(2000);
++		}
++		emit finished(success);
++	}
++
++	void publish(const QByteArray &addrOut, const QByteArray &linkOut, const QByteArray &routeOut) {
+ 		QMap<QString, QVariantMap> byName;
+ 		QStringList order;
+ 		auto ensure = [&](const QString &name) {
+@@ -875,15 +920,6 @@ public:
+ 		QVariantList list;
+ 		for (const QString &name : order) {
+ 			QVariantMap e = byName.value(name);
+-			/* Prefer the operational state from sysfs (link state is admin). */
+-			QFile op(QStringLiteral("/sys/class/net/") + name + QStringLiteral("/operstate"));
+-			if (op.open(QIODevice::ReadOnly)) {
+-				const QString o = QString::fromLatin1(op.readAll()).trimmed();
+-				/* "unknown"/"dormant" is normal for virtual netdevs; keep the
+-				 * admin link state (UP/DOWN) we parsed from `ip -o link`. */
+-				if (o == QStringLiteral("up") || o == QStringLiteral("down"))
+-					e.insert(QStringLiteral("state"), o);
+-			}
+ 			if (e.value(QStringLiteral("ipv4")).toString().isEmpty()
+ 			    && e.value(QStringLiteral("ipv6")).toString().isEmpty())
+ 				continue;
+@@ -905,12 +941,7 @@ public:
+ 				  return ar != br ? ar < br : an < bn;
+ 			  });
+ 
+-		QProcess route;
+-		route.start(QStringLiteral("ip"),
+-			    {QStringLiteral("-4"), QStringLiteral("route"),
+-			     QStringLiteral("show"), QStringLiteral("default")});
+-		route.waitForFinished(500);
+-		m_defaultRoute = QString::fromLatin1(route.readAllStandardOutput()).trimmed();
++		m_defaultRoute = QString::fromLatin1(routeOut).trimmed();
+ 
+ 		QStringList dns;
+ 		QFile rr(QStringLiteral("/etc/resolv.conf"));
+@@ -926,7 +957,7 @@ public:
+ 			}
+ 		}
+ 		m_dns = dns.join(QStringLiteral(", "));
+-		m_updated = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
++		m_updated = lastSuccess = QTime::currentTime().toString(QStringLiteral("HH:mm:ss"));
+ 		m_interfaces = list;
+ 		emit changed();
+ 	}
+@@ -939,7 +970,16 @@ private:
+ 	QString m_defaultRoute;
+ 	QString m_dns;
+ 	QString m_updated;
+-	QTimer *m_timer = nullptr;
++	QString lastSuccess = QStringLiteral("—");
++	QSet<QObject *> pages;
++	QTimer retry, timeout;
++	QProcess query;
++	bool pending = false, cancelled = false;
++	qsizetype step = 0;
++	QByteArray output[3];
++	const QList<QStringList> commands = {
++		{"-o", "addr", "show"}, {"-o", "link", "show"}, {"-4", "route", "show", "default"}
++	};
+ };
+ 
+ #include "morse.h"
+@@ -1215,23 +1255,174 @@ private:
  	bool m_failed = false;
  };
  
@@ -444,7 +644,34 @@ index e491fd9..0ff9550 100644
  int main(int argc, char **argv) {
  	QGuiApplication app(argc, argv);
  	/* Headless diagnostic for the Network page: prints exactly what NetCtl
-@@ -1292,6 +1445,7 @@ int main(int argc, char **argv) {
+ 	 * would hand to QML (interfaces + route + DNS) and exits. */
+-	if (argc > 1 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--dump-net")) {		auto timed = [](const QStringList &args) {
+-			QElapsedTimer et; et.start();
+-			QProcess p; p.start(QStringLiteral("ip"), args);
+-			const bool ok = p.waitForFinished(5000);
+-			const QByteArray out = p.readAllStandardOutput();
+-			fprintf(stderr, "probe %s: ok=%d rc=%d ms=%lld len=%d\n",
+-				qPrintable(args.join(' ')), ok, p.exitCode(),
+-				(long long)et.elapsed(), (int)out.size());
+-		};
+-		timed({QStringLiteral("-o"), QStringLiteral("addr"), QStringLiteral("show")});
+-		timed({QStringLiteral("-o"), QStringLiteral("link"), QStringLiteral("show")});
+-		fprintf(stderr, "PATH=%s\n", qPrintable(qEnvironmentVariable("PATH")));
++	if (argc > 1 && QString::fromLocal8Bit(argv[1]) == QStringLiteral("--dump-net")) {
+ 		NetCtl n;
++		QEventLoop loop;
++		bool success = false;
++		QObject::connect(&n, &NetCtl::finished, &loop, [&](bool result) {
++			success = result;
++			loop.quit();
++		});
++		QTimer::singleShot(0, &n, [&] { n.watch(&n, true); });
++		loop.exec();
++		if (!success) return 1;
+ 		const QVariantList l = n.property("interfaces").toList();
+ 		fprintf(stderr, "NetCtl dump: %d interfaces\n", (int)l.size());
+ 		for (const QVariant &v : l) {
+@@ -1292,6 +1483,7 @@ int main(int argc, char **argv) {
  	NfcCtl nfc;
  	InfraredCtl infrared;
  	FingerprintCtl fingerprint;
@@ -452,7 +679,7 @@ index e491fd9..0ff9550 100644
  	QQmlApplicationEngine engine;
  	RingCtl ctl;
  	GnssCtl gnss;
-@@ -1304,6 +1458,7 @@ int main(int argc, char **argv) {
+@@ -1304,6 +1496,7 @@ int main(int argc, char **argv) {
  	engine.rootContext()->setContextProperty(QStringLiteral("nfcctl"), &nfc);
  	engine.rootContext()->setContextProperty(QStringLiteral("infrared"), &infrared);
  	engine.rootContext()->setContextProperty(QStringLiteral("fingerprint"), &fingerprint);
