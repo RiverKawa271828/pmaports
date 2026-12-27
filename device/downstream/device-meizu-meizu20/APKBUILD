@@ -31,7 +31,7 @@ maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=121
+pkgrel=122
 triggers="$pkgname.trigger=/usr/share/plasma/mobileinitialstart/org.kde.plasma.mobileinitialstart.cellular/contents/ui"
 # r119: bridge ModemManager calls to the protected AudioReach path via Plasma CallAudio.
 # r118: active-seat access to the system DMA heap for libcamera SoftISP.
@@ -396,8 +396,7 @@ options="!check !strip !archcheck !pmb:crossdirect"
 # ① 128 轮拍照查看链四应用 koko/gwenview/kalk/qrca（calindori/alligator 用户已
 #    卸载，不收；krecorder/kclock 等已由 UI recommends 覆盖）；② gnss-share 两件
 #    （GNSS 共享，active）；③ ofono（106 乙探针残留，本机零枚举 inert，保态收编）；
-# ④ megapixels（MP 移植试验装机，conf 入包 + Padding 补丁 = 下一轮）；
-# ⑤ 调试三件 i2c-tools/v4l-utils/strace（历轮取证常备）；⑥ libcamera +
+# ④ 调试三件 i2c-tools/v4l-utils/strace（历轮取证常备）；⑤ libcamera +
 #    libcamera-ipa 显式化——本地 temp/libcamera 99990.8.0-r2 版本最高自然胜出，
 #    IPA 子包显式防「apk add 主包 purge 子包」类缺席（127 坑册）。
 # 升级安全：现网全装，apk add 幂等零行为变化。
@@ -463,7 +462,6 @@ depends="
 	gnss-share
 	gnss-share-systemd
 	ofono
-	megapixels
 	i2c-tools
 	meizu20-tools>=0.2.0-r54
 
