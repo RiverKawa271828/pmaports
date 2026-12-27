@@ -2,7 +2,7 @@
 maintainer="Achill Gilgenast <achill@achill.org>"
 pkgname=modemmanager
 pkgver=1.25.95_git20261130
-pkgrel=2
+pkgrel=3
 pkgdesc="ModemManager library"
 url="https://www.freedesktop.org/wiki/Software/ModemManager"
 arch="all"
@@ -110,5 +110,5 @@ sha512sums="
 85e9127ed8485b176740513bc0811c4ed0c0a84966b3ef711ef002b582f733af038e57980fccd1c597d86e7b29debea1b43b200fa94209777600bc530b07aee3  modemmanager_1.25.95.orig.tar.xz
 6fab86c27502b29be0c6610d835a3249a4a81993eb986cff2c3ea9393fadd3f693ba4bb0532ae0e50a83d359559511859dd05f7ea2f0cb52839f535a7e49f8a0  modemmanager.rules
 6e234cebcdec6d1afbca164ee5c13c96f7132ef31231d5c043cc5750ebe99e362a384d0463874b3c1c30799b433e0d3286add03af13c97fa406b4b5d2b78880c  modemmanager.initd
-d77da7db9523165ba0e8e3faf2895904f7af1c40d7da72034dcd3800baa2dfd587933ef92bf4d66882b6ea5e6e49111244cca4f63257bbefc2366ca840e480e7  0002-shared-qmi-mmsupport-afw-gated-nmea-less-gnss.patch
+b8c163a6ca37f21863871e3e1ba99afae2db31ebacd61ac93c2e32f4cd1d68ac988fafbd9dc7830df118a1bb6ebf2c36465c7bf5b1571898678f31c936d95160  0002-shared-qmi-mmsupport-afw-gated-nmea-less-gnss.patch
 "
