@@ -4,7 +4,7 @@
 maintainer="ri <ri@example.com>"
 pkgname=linux-meizu-meizu20
 pkgver=7.4
-pkgrel=203
+pkgrel=204
 _flavor="meizu-meizu20"
 pkgdesc="Mainline kernel for Meizu 20 (SM8550)"
 arch="aarch64"
@@ -109,7 +109,7 @@ package() {
 }
 
 sha512sums="
-690684599977c0448ac6f4e0d0f5b4935d37034a690b9ab756780dfa9018cb136b830d3e39440c7ee7b46bad591d5728795b6c6eed976830883efeda9ad432bf  linux-meizu-meizu20-fork-v7.4.tar.gz
+b3466261f8b6fd7430abdcb65e54ee4b733f57ea61cd4c735e44f1756a532240ffa0e7071a0a9d107d2fbbf7805d32c0d5252ff14deae14700a6da56ed476047  linux-meizu-meizu20-fork-v7.4.tar.gz
 1a54c2fdaead9ec26bfa078e600f65a049adeb2e820b6daa3d41859ba2eb758442210260c2ecad1281224d806255934ae811bb8265e46101e70d228588b7a74c  0001-dt-bindings-media-add-giantec-gt9764.patch
 dce5479e63a7542427b4943234e68bff5e029dfeb797cba5b55ab5ee390d5ee99c8ae84db968eaf3b4166f03f6125d2d1f02379c11d444ba5cffb1f2c71a6eb0  0002-meizu20-connect-gn5-focus-lens.patch
 29af26d68221b65ccb3f990201920b037c414dddf133577e6204c9ff80d9559ee5fb4b1904dde4e645ee2b4d5c7abdc42bab4b88c59b722ad07d794170fd3f4e  0003-meizu20-audioreach-voice.patch
