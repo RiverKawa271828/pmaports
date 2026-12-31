@@ -31,24 +31,34 @@
 # name from the earlier release tarballs.
 pkgname=meizu20-tools
 pkgver=0.2.0
-pkgrel=61
+pkgrel=62
 pkgdesc="Meizu 20 toolbox: LED ring effects + dice + shake trigger + boot animation + GNSS/compass + Kirigami GUI"
 url="https://github.com/RiverKawa271828/meizu20-tools"
 license="GPL-3.0-or-later"
 arch="aarch64"
 triggers="meizu20-tools.trigger=/usr/bin:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
-depends="kirigami kirigami-addons libssc iproute2 python3"
+depends="kirigami kirigami-addons libssc iproute2 python3 zstd dosfstools e2fsprogs-extra findmnt mount umount coreutils"
 options="!check !archcheck !pmb:crossdirect"
-makedepends="qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev linux-headers"
+makedepends="python3 qt6-qtbase-dev qt6-qtdeclarative-dev glib-dev libssc-dev linux-headers"
+# Unmodified backend snapshot, maintained via Nura script/sync-meizu20-updater.py.
+_updater_commit=2104a62579e09149d6b87bb2464bacfcecbf5569
 _commit=9cc900800c04e0233f08075b0c1b0251897a09dc
 source="$pkgname-$_commit.tar.gz::https://github.com/RiverKawa271828/meizu20-tools/archive/$_commit.tar.gz
 	meizu20-tools.trigger
 	offline-self-check.patch
 	wowlan-readback.patch
+	nura-update-ui.patch
+	__main__.py
+	build.py
+	planner.py
+	boottrial.py
+	bootmenu.py
+	toolbox.py
 	"
 builddir="$srcdir/$pkgname-$_commit"
 
 build() {
+	python3 -IB "$srcdir"/build.py --profile nura "$builddir"/meizu20-update.pyz
 	# C engine: explicit list — ringlight-sensor.c must NOT glob in (it
 	# links glib/libssc, the engine stays dependency-free)
 	gcc $CFLAGS -o "$builddir"/ringlight \
@@ -76,6 +86,8 @@ build() {
 }
 
 package() {
+	install -Dm644 "$builddir"/meizu20-update.pyz "$pkgdir"/usr/libexec/meizu20-update.pyz
+	make -C "$builddir" install-update-ui PREFIX=/usr DESTDIR="$pkgdir"
 	make -C "$builddir" install-self-check PREFIX=/usr DESTDIR="$pkgdir"
 	install -Dm755 "$builddir"/ringlight \
 		"$pkgdir"/usr/bin/ringlight
@@ -143,8 +155,15 @@ package() {
 }
 
 sha512sums="
-31b56a9eceb631577570f8423b39e38603e26a1a917d98449b917e2f8e13f2ed214ae3a15baf8e517ba52947901a02c71ee0b87e4a60ff9ea91cfdbcd9cd92bb  wowlan-readback.patch
 f719ade40085e9b5cb696d5218fd132eb98fe97ae3deb4fd6f0198de0c221849c85f3cb2580cbf3f8cb15cb668899c119c7ad8a99817d4dd7c8e615fd00c989e  meizu20-tools-9cc900800c04e0233f08075b0c1b0251897a09dc.tar.gz
 bbd3c3dfdaedb0b4c81dc8a333025f85c6d36966116c514d9be85a3c79fdfc00ffcc869675bc71c281c0ca841d4c8e9d1027c68948d15f87d252ec3fc83c2a62  meizu20-tools.trigger
 f2d11f8193c98fd8ca0df0b97d5aa8952b1ba0cf33a7e87d51cd0063c5e7ea3dcc0c4439c4124791b3f68850c0dd59ff7bcbd1cd0d76a5d9b83c07a7006cd878  offline-self-check.patch
+31b56a9eceb631577570f8423b39e38603e26a1a917d98449b917e2f8e13f2ed214ae3a15baf8e517ba52947901a02c71ee0b87e4a60ff9ea91cfdbcd9cd92bb  wowlan-readback.patch
+aa4af7e50a3acd445446202db0333f63923a658930e2bd4c53e78d1afd6684047ffa299d17e17ee36898c36b7d8bf0358b78e3cb345e32498ba24cc63e10ddfd  nura-update-ui.patch
+bbe5059c994692e5affbbd81b7241ca2706a135fcbe2ad77638e9a41de41086d7896bb70f0636c44b329ac6682fa9e3d2ded68ccc6c182d306fe734814a67e7f  __main__.py
+cbd361663910f7fb5d6eb8c154c9e1926f3411711afe87ee25511275aa60bba95d11af72e47a05a8c0f73929a72b9629394fe91b2cbe78882cace297d4bab510  build.py
+0da2771260ae56f72a63618ff42cd5f6f4e566e21611c968f246d5790b52797bd448188be1775998468a24911ac1047c6e4cc82d68896ef9d6330c4e850770c1  planner.py
+bd9ec367a3011582fa872c122216bb44d9c5fa34b1d56aed706b9f887bc5af949b38b5822c488a4cf71c278b61b9c7b0cb528bd7d82ea68d1d1f0e9e502f141a  boottrial.py
+2d3770022d18ed9e463542a995b7dd9bd634943837f19a33235ace3c7dd1a6adbb04ba7cb89c2c965d522c97d2dae00d623babcbdbd69c0f8d54407b1df8b893  bootmenu.py
+50be1e8518bd9f0cca5d30f904d6043e7c77d8146e3a2a00d097f66b95a57d1316e0f26443e4245174ccb87f190193cdda8c5bea66f8ffdc84fb69c32c00d33c  toolbox.py
 "

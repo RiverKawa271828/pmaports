@@ -1,0 +1,283 @@
+diff --git a/Makefile b/Makefile
+index b7d83cb..4019c90 100644
+--- a/Makefile
++++ b/Makefile
+@@ -51,3 +51,10 @@ install-self-check:
+ 	install -Dm644 gui/SelfCheckPage.qml $(DESTDIR)$(PREFIX)/share/ringlight/SelfCheckPage.qml
+ 	install -Dm644 org.meizu20.tools.self-check.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.meizu20.tools.self-check.policy
+ 	install -Dm755 meizu20-run-check $(DESTDIR)$(PREFIX)/libexec/meizu20-run-check
++
++# The shared backend is built for this distribution by the device recipe.
++.PHONY: install-update-ui
++install-update-ui:
++	install -Dm644 gui/UpdatePage.qml $(DESTDIR)$(PREFIX)/share/ringlight/UpdatePage.qml
++	install -Dm755 update/meizu20-update $(DESTDIR)$(PREFIX)/libexec/meizu20-update
++	install -Dm644 update/org.meizu20.tools.update.policy $(DESTDIR)$(PREFIX)/share/polkit-1/actions/org.meizu20.tools.update.policy
+diff --git a/gui/Main.qml b/gui/Main.qml
+index fee8863..328768f 100644
+--- a/gui/Main.qml
++++ b/gui/Main.qml
+@@ -17,6 +17,7 @@ Kirigami.ApplicationWindow {
+ 	width: 400
+ 	height: 700
+ 	visible: true
++	onClosing: function(close) { if (nuraUpdate && nuraUpdate.busy) close.accepted = false }
+ 	title: qsTr("Meizu20-Tools")
+ 
+ 	pageStack.initialPage: MenuPage {}
+@@ -26,6 +27,12 @@ Kirigami.ApplicationWindow {
+ 
+ 		FormCard.FormCard {
+ 			FormCard.FormButtonDelegate {
++                text: "Nura 系统升级"
++                description: "本地检查、保数据升级与回退"
++                icon.name: "system-software-update"
++                onClicked: applicationWindow().pageStack.push(Qt.resolvedUrl("UpdatePage.qml"))
++            }
++            FormCard.FormButtonDelegate {
+ 				text: Qt.locale().name.startsWith("zh") ? "整机自检" : "Device self-check"
+ 				description: Qt.locale().name.startsWith("zh") ? "一键检查系统与硬件" : "Check system and hardware offline"
+ 				icon.name: "tools-report-bug"
+diff --git a/gui/UpdatePage.qml b/gui/UpdatePage.qml
+new file mode 100644
+index 0000000..2b86353
+--- /dev/null
++++ b/gui/UpdatePage.qml
+@@ -0,0 +1,97 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++pragma ComponentBehavior: Bound
++import QtQuick
++import QtQuick.Controls as Controls
++import QtQuick.Layouts
++import QtQuick.Dialogs as Dialogs
++import org.kde.kirigami as Kirigami
++
++Kirigami.ScrollablePage {
++    id: page
++    title: "Nura 系统升级"
++    property url selected
++    property string pending: ""
++    function confirmAction(verb, warning) {
++        pending = verb
++        confirm.text = warning
++        confirm.open()
++    }
++
++    Dialogs.FolderDialog {
++        id: chooser
++        title: "选择含三个 ZIP 的本地目录"
++        onAccepted: {
++            page.selected = selectedFolder
++            nuraUpdate.run("check", page.selected)
++        }
++    }
++    Dialogs.MessageDialog {
++        id: confirm
++        title: "确认更新操作"
++        buttons: Dialogs.MessageDialog.Ok | Dialogs.MessageDialog.Cancel
++        onAccepted: nuraUpdate.run(page.pending, page.selected)
++    }
++    ColumnLayout {
++        spacing: Kirigami.Units.largeSpacing
++        Controls.Label {
++            Layout.fillWidth: true
++            wrapMode: Text.Wrap
++            text: "先备份，接通电源并充至 60% 以上，至少留出 12 GiB。将同一轮的 Mu、ESP 和当前桌面的根镜像三个 ZIP 放在一个目录内。请从可信来源核对 SHA-256，检查不会自动安装。"
++        }
++        Controls.Button {
++            Layout.fillWidth: true
++            enabled: !!nuraUpdate && !nuraUpdate.busy
++            text: "选择目录并检查"
++            onClicked: chooser.open()
++        }
++        Controls.Label {
++            Layout.fillWidth: true
++            visible: page.selected.toString().length > 0
++            text: page.selected.toString()
++            textFormat: Text.PlainText
++            wrapMode: Text.WrapAnywhere
++        }
++        Controls.ProgressBar {
++            Layout.fillWidth: true
++            visible: !!nuraUpdate && nuraUpdate.busy
++            indeterminate: true
++        }
++        Controls.Label {
++            Layout.fillWidth: true
++            textFormat: Text.PlainText
++            wrapMode: Text.WrapAnywhere
++            text: nuraUpdate ? nuraUpdate.output : ""
++        }
++        Controls.Button {
++            Layout.fillWidth: true
++            visible: !!nuraUpdate && nuraUpdate.offer !== "" && page.selected.toString() !== ""
++            text: "准备系统并更新启动菜单"
++            onClicked: page.confirmAction(nuraUpdate.offer,
++                "请先核对来源、备份和救援手段。将写入 recovery_a 并改变默认启动项，断电可能导致无法启动。共享配置与个人数据不会随系统回退。继续？")
++        }
++        Controls.Button {
++            Layout.fillWidth: true
++            enabled: !!nuraUpdate && !nuraUpdate.busy
++            text: "查询更新状态"
++            onClicked: nuraUpdate.run("status", page.selected)
++        }
++        Controls.Label {
++            Layout.fillWidth: true
++            text: "恢复与清理"
++            font.bold: true
++        }
++        Controls.ComboBox {
++            id: recovery
++            Layout.fillWidth: true
++            enabled: !!nuraUpdate && !nuraUpdate.busy
++            model: ["恢复上一版启动菜单", "继续写入已暂存的启动菜单", "清除已撤回的系统目录", "清理中断文件", "清除预检缓存"]
++        }
++        Controls.Button {
++            Layout.fillWidth: true
++            enabled: !!nuraUpdate && !nuraUpdate.busy
++            text: "执行所选操作"
++            onClicked: page.confirmAction(["trial-revert", "kernel-resume", "trial-discard", "discard-incomplete", "clear-cache"][recovery.currentIndex],
++                recovery.currentText + "？请先查询状态。涉及启动菜单时将写入 recovery_a，请保持接电。")
++        }
++    }
++}
+diff --git a/gui/main.cpp b/gui/main.cpp
+index 0019997..af23c55 100644
+--- a/gui/main.cpp
++++ b/gui/main.cpp
+@@ -56,6 +56,7 @@ extern "C" {
+ #include <QProcess>
+ #include <QDateTime>
+ #include <QRegularExpression>
++#include <QStringDecoder>
+ #include <QSettings>
+ #include <QTime>
+ #include <QObject>
+@@ -1275,6 +1276,73 @@ private:
+ #include <QStandardPaths>
+ #include <QTimer>
+ 
++class NuraUpdater : public QObject {
++    Q_OBJECT
++    Q_PROPERTY(bool busy READ busy NOTIFY changed)
++    Q_PROPERTY(QString output READ output NOTIFY changed)
++    Q_PROPERTY(QString offer READ offer NOTIFY changed)
++    QProcess proc;
++    QStringDecoder decode{QStringDecoder::Utf8};
++    QString log, next, token, directory, action;
++    bool active = false;
++    void readOutput() {
++        log += decode(proc.readAll());
++        emit changed();
++    }
++public:
++    NuraUpdater() {
++        proc.setProcessChannelMode(QProcess::MergedChannels);
++        connect(&proc, &QProcess::readyRead, this, &NuraUpdater::readOutput);
++        connect(&proc, &QProcess::errorOccurred, this, [this](QProcess::ProcessError e) {
++            if (e == QProcess::FailedToStart) {
++                active = false;
++                log = proc.errorString();
++                emit changed();
++            }
++        });
++        connect(&proc, &QProcess::finished, this, [this](int code, QProcess::ExitStatus status) {
++            readOutput();
++            active = false;
++            if (code == 0 && status == QProcess::NormalExit && action == "check") {
++                auto m = QRegularExpression("(?m)^KERNEL=([a-f0-9]{64})$").match(log);
++                if (m.hasMatch()) {
++                    token = m.captured(1);
++                    next = "kernel-upgrade";
++                    log.remove(m.capturedStart(), m.capturedLength());
++                }
++            } else if (code != 0 || status != QProcess::NormalExit) {
++                log += QStringLiteral("\n操作未完成，请查询状态。");
++            }
++            emit changed();
++        });
++    }
++    bool busy() const { return active; }
++    QString output() const { return log; }
++    QString offer() const { return next; }
++    Q_INVOKABLE void run(QString verb, QUrl folder) {
++        if (active) return;
++        QStringList args{"/usr/libexec/meizu20-update", verb};
++        if (verb == "check") {
++            if (!folder.isLocalFile()) return;
++            directory = folder.toLocalFile();
++            args << directory;
++        } else if (verb == "kernel-upgrade") {
++            if (next != verb || folder.toLocalFile() != directory || token.isEmpty()) return;
++            args << directory << "--checked" << token;
++        }
++        decode.resetState();
++        action = verb;
++        token.clear();
++        next.clear();
++        log.clear();
++        active = true;
++        emit changed();
++        proc.start("/usr/bin/pkexec", args);
++    }
++signals:
++    void changed();
++};
++
+ class SelfCheck : public QObject {
+ 	Q_OBJECT
+ 	Q_PROPERTY(bool busy READ busy NOTIFY changed)
+@@ -1478,6 +1546,7 @@ int main(int argc, char **argv) {
+ 	NfcCtl nfc;
+ 	InfraredCtl infrared;
+ 	FingerprintCtl fingerprint;
++	NuraUpdater updater;
+ 	SelfCheck selfCheck;
+ 	RingCtl ctl;
+ 	GnssCtl gnss;
+@@ -1492,6 +1561,7 @@ int main(int argc, char **argv) {
+ 	engine.rootContext()->setContextProperty(QStringLiteral("nfcctl"), &nfc);
+ 	engine.rootContext()->setContextProperty(QStringLiteral("infrared"), &infrared);
+ 	engine.rootContext()->setContextProperty(QStringLiteral("fingerprint"), &fingerprint);
++	engine.rootContext()->setContextProperty(QStringLiteral("nuraUpdate"), &updater);
+ 	engine.rootContext()->setContextProperty(QStringLiteral("selfCheck"), &selfCheck);
+ 	engine.load(QUrl::fromLocalFile(qmlPath));
+ 	if (engine.rootObjects().isEmpty())
+diff --git a/update/meizu20-update b/update/meizu20-update
+new file mode 100755
+index 0000000..6370a48
+--- /dev/null
++++ b/update/meizu20-update
+@@ -0,0 +1,12 @@
++#!/bin/sh
++set -eu
++case "${1:-}" in
++ check) [ "$#" = 2 ] && [ -d "$2" ] || exit 2 ;;
++ kernel-upgrade)
++    [ "$#" = 4 ] && [ -d "$2" ] && [ "$3" = --checked ] && [ "${#4}" = 64 ] || exit 2
++    case "$4" in *[!0-9a-f]*) exit 2;; esac ;;
++ status|discard-incomplete|trial-revert|trial-discard|kernel-resume|clear-cache)
++    [ "$#" = 1 ] || exit 2 ;;
++ *) exit 2 ;;
++esac
++exec /usr/bin/python3 -IBu /usr/libexec/meizu20-update.pyz "$@"
+diff --git a/update/org.meizu20.tools.update.policy b/update/org.meizu20.tools.update.policy
+new file mode 100644
+index 0000000..4054db0
+--- /dev/null
++++ b/update/org.meizu20.tools.update.policy
+@@ -0,0 +1,14 @@
++<?xml version="1.0" encoding="UTF-8"?>
++<policyconfig>
++  <action id="org.meizu20.tools.update">
++    <description>Nura local system update</description>
++    <message>Authorize the selected Nura update operation</message>
++    <message xml:lang="zh_CN">授权本次 Nura 系统更新操作</message>
++    <defaults>
++      <allow_any>no</allow_any>
++      <allow_inactive>no</allow_inactive>
++      <allow_active>auth_admin</allow_active>
++    </defaults>
++    <annotate key="org.freedesktop.policykit.exec.path">/usr/libexec/meizu20-update</annotate>
++  </action>
++</policyconfig>
