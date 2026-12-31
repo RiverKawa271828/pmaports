@@ -15,7 +15,7 @@ Wants=meizu-sensorspd.service
 [Service]
 Type=simple
 ExecStart=/usr/lib/meizu20/meizu-sensors-ready.sh
-TimeoutStartSec=420
+RuntimeMaxSec=420
 
 [Install]
 WantedBy=multi-user.target

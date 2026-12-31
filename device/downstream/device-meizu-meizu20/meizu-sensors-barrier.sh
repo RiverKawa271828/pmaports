@@ -1,6 +1,6 @@
 #!/bin/sh
 # Give the background SSC discovery time to re-announce SensorProxy for
-# the shell's initial accelerometer check. Let greetd start if it is late.
+# the shell's initial accelerometer check. Let Plasma start if it is late.
 read -r uptime _ < /proc/uptime
 deadline=$(( ${uptime%%.*} + 30 ))
 while [ "${uptime%%.*}" -lt "$deadline" ]; do

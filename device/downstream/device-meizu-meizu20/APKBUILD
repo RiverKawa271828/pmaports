@@ -22,409 +22,40 @@
 # match Mu's contract. Flashing is manual fastboot from the fastboot
 # sandbox (hence flash_method="none").
 #
-# Current interactive channel: USB NCM gadget (18d1:4ee1, 172.16.42.1)
-# from the running rootfs. Mu gained initrd delivery (EFI_LOAD_FILE2) on
-# 2026-12-05, which unblocked the pmOS initramfs as a boot stage; an
-# NCM+ssh takeover inside mkinitfs remains unbuilt (the running-rootfs
-# NCM channel has been sufficient so far).
+# No unauthenticated shell. USB networking alone does not grant access.
 maintainer="ri <ri@example.com>"
 pkgname=device-meizu-meizu20
 pkgdesc="Meizu 20 (meizu_20_CN, SM8550 / kalama)"
 pkgver=1
-pkgrel=124
+pkgrel=125
 triggers="$pkgname.trigger=/usr/share/plasma/mobileinitialstart/org.kde.plasma.mobileinitialstart.cellular/contents/ui:/usr/share/plasma/shells/org.kde.plasma.mobileshell/contents/lockscreen"
-# r119: bridge ModemManager calls to the protected AudioReach path via Plasma CallAudio.
-# r118: active-seat access to the system DMA heap for libcamera SoftISP.
-# r117: early SSC, bounded WoWLAN, NXP NCI and Meizu SoftISP settings.
-# r115 (2026-12-12, 全新装机开机回归): meizu-wowlan.service 摘 netdev 设备单元依赖
-# （udev 把 wlan0 改名 wlp1s0，sys-subsystem-net-devices-wlan0.device 永不出现，
-# 90s job 超时拖住 multi-user.target：r184 全新 rootfs 进桌面 102s，日志实锤
-# "Timed out waiting for device /sys/subsystem/net/devices/wlan0"×3 次开机）→
-# 改为有界等待 phy0（30s）。上机对照：multi-user 93.9→22.5s，graphical
-# 102.1→36.6s，WoWLAN 仍 enabled。残留大头 = meizu-sensors-barrier 26s（待查）。
-# r114 (2026-12-12, Marathon 带话·音频两项): ①UCM Earpiece verb 工作点 251/1
-# → 375/3（= 同一颗 RCV 在 Speaker verb 的已验收点；旧点低 37 dB，且
-# meizu-audio-route 的漂移回钉循环只活 10 分钟，之后听筒一直停在旧点）；
-# ②Mic1/Mic2 改双单声道（DEC1 镜像 DEC0 接同一 DMIC）：FE PCM 只收 ≥2 声道，
-# 单 decimator 时 slot 1 是数字静音，单声道客户端下混实测 −6.5 dB。保护
-# DSP / DSP_TX1 / 校准零改动。
-# r110 (2026-12-09, r109 上机勘误两连): ①zram 改序——comp_algorithm 只能在
-# disksize=0 时改，正序 = reset→算法→disksize（r109 先 disksize 后算法 = 必败，
-# 应急回挂 swap 无损）；②uclamp applied 短路逻辑修正——session/background
-# slice 建立时机不同步（background 晚 ~秒级），改为逐项目标到账 + 未到账重试
-# 6×5s（r109 实测 session.min=15 落地而 background.max 漏写）。
-# r109 (2026-12-09, 功耗软配置落地轮): meizu-power-config.service（graphical
-# 之后 oneshot，全部运行时 sysfs/cgroupfs 写，零内核风险）——THP always→madvise
-# / cpuidle menu→teo（r109 A/B 待验收，反证一行翻回）/ uclamp 策略
-# （session.slice[kwin+pipewire] uclamp.min=15 适度地板；background.slice
-# uclamp.max=50 压顶 + meizu-background-a510.conf drop-in 钉 A510=cpu0-2，
-# systemd 原生 AllowedCPUs 自动挂 cpuset controller）/ zram lzo-rle→lz4
-# （12GB RAM swap 罕用，时延优先；回挂失败仅记档不折腾）。挂点
-# After=plasma-mobile（session.slice 由 kwin 首用户单元创建）+ 脚本内重试环。
-# r108 (2026-12-08, 开机提速轮): SIM/蜂窝彻底后台化（用户 12-08 重申原则：
-# SIM 不阻塞进桌面）。#183 实测内核 2.9s / 到桌面 2m41s，真凶 =
-# cell-mm-rescue（WantedBy=multi-user 的 oneshot 未完成 = target 不到达；
-# 无卡 state failed+reason sim-missing 被当竞速死锁重启两轮 MM = 2m10.9s）。
-# 三件：①rescue WantedBy multi-user→graphical + After=graphical.target
-# （救援照做，桌面后 1-4min 蜂窝自己跟上）；旧装机残链 = tmpfiles
-# meizu20-retire-mmrescue.conf R/L 清扫迁移（preset 只作用新装机）。
-# ②rescue 脚本 sim-missing 早退（无卡良性态零 MM churn）。③qrtr-wait 摘
-# systemd-udev-settle Wants/After（qrtr-lookup=AF_QIPCRTR 与 udev 零关联；
-# settle 6.2s 唯一消费者即本件，settle static 摘 Want 即退出启动事务）。
-# 预期关键链 = qrtr-wait(~19s, LOC 真就绪时间)→MM→multi-user，桌面被
-# sensors-barrier（ADSP/accel 真就绪，kwin claim 功能门）卡在 ~26s。
 url="https://postmarketos.org"
 license="MIT"
 arch="aarch64"
 # Preserve the signed QFS4008 firmware and prebuilt HAL byte for byte.
 options="!check !strip !archcheck !pmb:crossdirect"
-# usb-moded: re-binds the configfs USB gadget on cable replug/udev events.
-# The initramfs only sets the gadget up once per boot; without usb-moded a
-# physical replug left usb0 dead until a cold boot (observed 2026-09-27).
-# The "developer" default profile keeps USB networking enabled out of the box
-# (the charging profile requires enabling it manually, which is useless on a
-# headless bring-up device).
-# qbootctl (r3): marks the boot successful in the boot_x GPT attribute bits so
-# the ABL trial counter stops burning down to fastboot. The ABL retry state
-# lives in GPT entry attrs (successful/tries/active), NOT in misc - misc
-# zeroing never fixed it. Binary comes from Alpine community/qbootctl
-# (0.2.2); the unit + preset are ours. Slot detection without
-# androidboot.slot_suffix falls back to the GPT active bit, which
-# `fastboot set_active b` already set - no kernel cmdline change needed.
-# r4: all runtime bring-up units packaged from the canonical overlay
-# (meizu20-m1/bsp-overlay/ = single source of truth; keep both trees
-# byte-identical). Touch persistence = meizu-touch.service (selective
-# geni-i2c bind; 880000.i2c lethal, blacklist must stay).
-# r6: meizu-touch.service synced from the overlay - gains the r22
-# serialization fix (After=meizu-pas.service; both services toggle the
-# global drivers_autoprobe, racing = all SEs bound = 880000.i2c external
-# abort = boot panic, hit 3x on 2026-09-29). Audio: UCM2 HiFi profile
-# from silime d70e686 (card conf + HiFi use case; conf.d pointer is a
-# symlink recreated in package()). Card name "MEIZU20" matches the
-# DTS sound model byte-for-byte - do NOT rename either side.
-# r7: UCM v2 - speaker/earpiece are Cirrus CS35L45 x2 (stock dtbo +
-# runtime FDT + vendor wmfw evidence; the WSA883x carry conclusion was
-# wrong, tfa9875 fictional). Flyme volume point translated to the
-# mainline cs35l45 control domain, conservative start (no DSP firmware
-# in mainline = no speaker protection). + meizu-bind-988000.sh packaged.
-# r8: audio front round. i2c10/888000 amp bind persisted as
-# meizu-amps.service (After=meizu-touch.service - the drivers_autoprobe
-# race family must stay serialized: pas -> touch -> amps -> retimer);
-# 988000 retimer bind unitized as meizu-retimer.service. AudioReach
-# topology MEIZU20-tplg.bin installed to /usr/lib/firmware/qcom/sm8550/
-# (kernel requests exactly this path: sc8280xp.c driver_name "sm8550" x
-# DTS model "MEIZU20"); without it q6apm's component probe fails and
-# the card cannot register. Built from meizu20-m1/audio-topology/
-# meizu20.m4 (audioreach-topology pin b4c1510) - keep source and bin in sync.
-# r10: qbootctl.service renamed qbootctl-meizu.service - upstream Alpine
-# qbootctl now ships a qbootctl-systemd subpackage owning the old path
-# (r9 rootfs install died on the overwrite conflict, 2026-10-01).
-# r9: 71-meizu20-fastrpc-rootpd.rules - udev SYSTEMD_WANTS for the ADSP
-# root-PD daemon, fired when /dev/fastrpc-adsp appears. DEPLOY WITH CARE:
-# meizu-audio.service is preset-enabled, so installing r9 makes the next
-# boot run the full WCD chain bring-up - deploy together with (or after)
-# the CLASH-fix kernel, or the boot storms again (2026-10-01 note).
-# r12: meizu-audio.service loses its [Install] section - a preset enable + [Install] + reused rootfs chroot historically baked an enabled symlink into images (storm on first boot); silence is now structural.
-# r11 (2026-10-02, complete-image round): the image now boots fully
-# stocked. depends += firmware-meizu-meizu20 (GPU/DSP/modem + ath12k WiFi
-# + qca BT blobs - the 10-02 repair round hand-laid all three after the
-# fresh image shipped without them) and e2fsprogs-extra (grow unit).
-# meizu-grow-rootfs.service: online-resize the root ext4 to fill the
-# 464G userdata partition (pmbootstrap images are ~4G; the first-boot
-# 95%-full root was the 10-02 finding). preset: meizu-audio flips
-# enable -> disable - default boot is now silent (the fuse dance was
-# per-rootfs manual work; audio device days start the unit by hand).
-# r13 (2026-10-02, A2a audio round): (a) sleep/suspend/hibernate target
-# masking becomes structural via tmpfiles.d - the (十八) finding: a
-# fresh image ships them unmasked; plain L, so a hand unmask survives
-# reboots. (b) meizu-dsp-mount.service: active-slot dsp partition
-# mounted read-only at /mnt/dsp - the file service root for the audiopd
-# session daemon (unit ships with temp/hexagonrpcd, started manually
-# per the B2 protocol).
-# r49 (2026-10-07): default-sink session-start race - the r48 default.pa.d
-# drop-in creates meizu-spk fine but its set-default-sink loses the
-# plasma startup tail (observed on the r48 boot: meizu-spk present,
-# default = Built-in; a manual set after the session settles sticks).
-# Fix = XDG autostart + a re-assert loop (meizu-spk-default.sh): set
-# every 2s until the default survives 10s of a settled session, then
-# exit - later manual changes are respected.
-# r48 (2026-10-07, sound card attach floor + earpiece re-role, module-leg
-# only): (a) meizu-sndcard-bind rewritten as a verify-retry loop script -
-# the r47 one-shot kicks failed at every real boot (r64 camera, flyme-
-# return, 10-06 23:48): the 12ms window lands ~600ms before the ADSP is
-# up and inside the arbiter chain's autoprobe=0 windows, the kernel
-# deferred-probe auto-retry never rescues pinctrl/va/sound, and the
-# route unit's bind-only retry cannot help while the machine probe's
-# upstream stays unbound -> "cs35l45 probes fine, cards empty". The loop
-# kicks pinctrl->va->sound every 2s until /proc/asound/MEIZU20 exists
-# and orders the unit after the whole arbiter chain. (b) earpiece re-
-# role (user call 2026-10-07): RCV is short-error-capped at digital 251
-# and reads "too quiet" as the stereo left channel - media is remapped
-# L+R onto the main speaker via a pulseaudio default.pa.d drop-in
-# (meizu20-spk-mono.pa); the earpiece returns to call-audio duty.
-# r38 (2026-10-06, T3-flash follow-ups, module-leg only): (a) zram fix -
-# deviceinfo_zram_swap_algo="lzo-rle": zramstart defaults to zstd but the
-# zram module's algorithm table is built at module-init and zstd (=m) is
-# not in it on first boot -> "Invalid argument", service failed forever
-# (found during (六十五·续) T4). (b) bl-clamp timer retired in the preset -
-# the r55 kernel floor (BL_MIN=15) is the guard; the r20-era script still
-# bounced to 50, fighting the S2 calibration, and its 2s timer flooded the
-# journal. Unit files stay shipped, preset flips enable -> disable.
-# r50 (2026-10-07): bl-clamp deleted outright (user verdict "没用而且有害",
-# superseding r38's keep-units-for-manual-use). The r38 retirement only
-# flipped the preset for fresh installs - the L2-snapshot userdata restore
-# resurrected the Oct-4-vintage /etc timers.target.wants symlink and the
-# 2s timer came back spamming the journal and bouncing sub-50 brightness
-# against the kernel floor. Presets and apk upgrades never touch existing
-# /etc symlinks, so the durable fix is not shipping the units at all;
-# live device disabled by hand in the same round.
-# r53 (2026-10-07, Release rootfs 首航暴雷修复轮): depends += hexagonrpcd
-# 三件（主包+systemd+udev 同装纪律）。meizu-sensorspd.service 以 User=fastrpc
-# 拉起 /usr/bin/hexagonrpcd，但 hexagonrpcd 包此前从未进 depends——老 rootfs
-# 靠当年手工 apk add，纯官方预装 rootfs 缺包缺用户 → sensorspd Unknown-user
-# 秒败循环 → sensors-barrier 干等 300s 超时才放行 plasma = 开机极慢
-#（Release r66 rootfs 上机实锤，2026-10-07）。
-# r55 (2026-10-09, WoWLAN 轮): meizu-wowlan.service 新增 —— 开机
-# `iw dev wlan0 wowlan enable magic-packet`。有 wowlan 配置后 cfg80211 的
-# wiphy_suspend 走 WoW 块（保连接 + wow enable + M3），mac80211 不停机 ⇒
-# resume 不再走 ieee80211_reconfig/drv_start ⇒ 绕开 ath12k 暖固件的
-# WMI service-ready 死结。实测（2026-10-09 三发）：睡 61/46/120s、resume
-# devices 0.232-0.236s、关联与 DHCP 租约保持、零 deauth。depends += iw
-#（unit 需要 /usr/sbin/iw；此前 rootfs 无 iw，正是它挡住了前几轮的判读）。
-# r59 (2026-10-10, uinput 轮，steamos 线带话主诉求): Steam Input 虚拟手柄
-# （Proton 系游戏必经）打不开 /dev/uinput = 游戏侧输入全死。配套内核
-# r78 补 CONFIG_INPUT_UINPUT=m；本包两件用户态胶水：
-# ① 60-meizu20-uinput.rules —— uaccess 给活动会话用户 rw（默认
-#    root:root 0600，Steam 非特权跑）+ static_node 预造节点（uinput 带
-#    MODULE_ALIAS("devname:uinput")，非 cargo cult）；
-# ② meizu20-uinput.conf → modules-load.d —— misc 设备无 open 时自动
-#    加载，不开机加载则节点是死的。
-# r61 (2026-10-14, 用户拍板「以后构建带上 waydroid 和其修复」): the five
-# waydroid packages bake into every image (previously installed online on
-# the device per-UI, lost on every userdata reflash - the 2026-10-14
-# plasma reflash round). The 52_waydroid.nft network fix rides along in
-# this package; the container images themselves are NOT shipped - waydroid
-# init auto-pulls waydroid_arm64_only online, or restore offline from the
-# harvest archive (nura runbook). Container unit stays on-demand (preset
-# below), matching the 2026-10-14 toy-round posture.
-# r62 (2026-10-14, 用户拍板两连): (a) drop discover-backend-apk - the KDE
-# Discover store (plus its flatpak/fwupd backends) is a plasma-mobile
-# companion, not a phosh one; it only entered via this depends line. Removal
-# here keeps it out of fresh rootfs images; on already-provisioned devices
-# `apk del discover-backend-apk discover` cleans it up (fwupd / flatpak-libs
-# stay anyway: gnome-software / malcontent depend on them). (b) add flatpak
-# + gnome-software-plugin-flatpak - the phosh store (gnome-software, from
-# the UI metapackage) never had its flatpak plugin; this gives it real
-# flatpak store support (flathub) without dragging Discover back in.
-# r64 (2026-11-19, 蜂窝四件设备包化轮 = tools/cellular 收编入库): 插卡即用
-# 全自动链 + 双卡切换的手工件从 /root、/usr/libexec、/usr/local/bin、/etc
-# 手工摆位收进本包（防重刷丢失；11-19 一百零四/一百零五 轮产物，九件原字节
-# 仓↔机 sha256 对拍后在册）。路径统一进包惯例，单元/脚本内引用同步适配：
-# ① cell-keeper.sh -> /usr/lib/meizu20/ + cell-keeper.service（45s 注册面
-#    自愈守卫：session 丢失自动 re-provision+舞步、DMS offline 死锁->舞步、
-#    boot slot2 归位 power-off；真实战场首救实证 75s 自动回 registered）；
-# ② d1_dataup.sh + d1_bindmux.py -> /usr/lib/meizu20/ + cell-dataup.service
-#    （boot 数据面 oneshot：DPM open -> WDS dial -> rmnet0(QMAP mux 1) ->
-#    bounce+ping 收敛环；包化唯一实质差异 = bindmux 引用路径改包内）；
-#    （解封自动化 drop-in：封印序列原样复刻尾接清 override+bind mpss+start。
-#    ⚠勿另立 unit 挂 meizu-pas 依赖——其 After=multi-user 自环拖死
-#    ordering cycle，systemd 会砍新件[一百零四坑册]）；
-# ④ cell-switch.sh -> /usr/bin/（双卡切换 <1|2>，单 active 槽形态；MM
-#    qcom-soc 双 active hot-swap 误判 = upstream 级 bug，真 DSDS 挂候补）。
-# 伴生件两枚：rmtfs.service.d/10-unlimited-retry.conf（StartLimitIntervalSec=0
-# 无限重试；rmtfs apk 腿未装时 drop-in inert 无害）+ NetworkManager conf.d
-# 00-nura-qrtr-unmanaged.conf（NM unmanaged qrtr0/rmnet_ipa0/rmnet0——NM
-# auto-enable = MM 双 active 漂移循环加速器[一百零四实锤]，结构性隔离）。
-# depends += qmi-utils（qmicli 三脚本直接调用）+ python3（d1_bindmux.py 直接
-# 调用；此前经 gbinder-python 传递自足，显式化防未来挤出）。
-# ⚠链腿 apk（rmtfs 三件/msm-modem-uim-selection 两件/postmarketos-base-ui-
-# modemmanager/soc-qcom-modem-systemd/tqftpserv/qrtr）仍为手工腿未进 depends
-# ——新 rootfs 上包件 idle 安全（keeper qmi_alive 12s 超时静默跳过 / dataup
-# ExecStartPre 120s 超时兜底 exit 0），全链自动待腿包化拍板（用户门）（→ r65
-# 已收口，腿已进 depends）。
-# 升级安全：preset 只作用新装机；现网 /etc 手工件同内容，/usr/lib 包件加入
-# 零行为变化。
-# r65 (2026-11-19, 蜂窝链腿包化 = r64 报告遗留拍板项收口): 插卡即用链的 apk 腿
-# 全部烤进 depends——与在机手工腿逐名对拍后全量复制（pmOS 仓现货零自建），
-# 新 rootfs 开箱即全链自动：
-#   rmtfs 三件（rmtfs/-systemd/-udev；无限重试 drop-in r64 已随包）
-#   msm-modem-uim-selection 两件（-systemd 单元自带官方 enable 形态 RequiredBy=MM+multi-user）
-#   ModemManager 三件 + postmarketos-base-ui-modemmanager 两件（MM 开箱 enable 胶水）
-#   soc-qcom-modem-systemd + tqftpserv + qrtr（qrtr = qrtr-ns 名字服务守护；
-#   libqmi 只拉 qrtr-libs 不含守护，缺它 QMI 不通）
-# 行为面：新装机 = MM enabled（腿）+ keeper/dataup preset enable（r64）= 插卡即用
-# 全自动；无 SIM 装机 idle 安全（keeper qmi_alive 超时静默跳过 / dataup 超时兜底，
-# r64 已验）；现网升级零变化（腿已装，apk add 幂等）。
-# r67 (2026-11-20, 一百零九事故修复): 摘 msm-modem-uim-selection 两件——照官方
-# 单卡形态（FP5/FP6 depends 实测 = soc-qcom-modem 腿零 uim-selection；单卡设备
-# 无 slot 选择需求）。事故链 = 官方 oneshot 形态（RequiredBy=MM+multi-user）+
-# r66 的无限重试 drop-in：modem 慢启（QMI 最长 4min 实测）时 oneshot 永不完成 →
-# multi-user.target 永久 waiting → 触控/audio/pas/devshell/MM/remoteproc 全服务
-# 面卡死（boot-3/4 实录，list-jobs 铁证）。slot 管理职责 = cell-keeper 全覆盖
-# （状态文件归位 r66 + 双 active 守卫 r66 + 丢失重建 r66）；真双卡 = upstream
-# 候补（106 轮钉）。机上 = apk del 两件（requires/wants 链接随包消失零残影）。
-# r68 (2026-11-20, 一百零九追加·开机提速轮安卓式; 注记补记): meizu-pas 摘
-# After=multi-user（ADSP 秒起→barrier 3min16s→26s）；unseal.conf 退役、解封挪
-# cell-keeper 立即解封（等 rmtfs = 循环死锁当日即踩）；cell-dataup Type=simple。
-# r69 (2026-11-20, 开机顺序官方化 = 用户拍板「不要历史包袱」照一加6/FP5-6/Alpine
-# 三源时序 ground truth): ①摘 modprobe.conf 的 qcom_q6v5_pas/qcom_q6v5_mss
-# blacklist → PAS 内核态自动 probe（ADSP/CDSP/mpss 早于一切服务）；i2c_qcom_geni/
-# qcom_hv_haptics 保留 = 活安全律（880000.i2c 致死在案非历史包袱）。②meizu-pas
-# .service 退役（source/install/preset 三处摘除）——boot 期服务接力解封 = 竞态
-# 温床：keeper 解封段按 remoteproc class 节点存在性门控，pas 未先绑定 4080000
-# 则整段静默跳过（当日 boot 活体复现：modem 缺席 + rmtfs -s rprocfd 崩环 1225
-# 次）；旧装机 /etc enable 符号链接由 tmpfiles meizu20-retire-pas.conf 清扫；
-# keeper 解封段同步退役。③cell-dataup QMI 等待移入 ExecStart 本体（Type=simple
-# 下 start job 随 fork 即落地，multi-user 不再被拖 ~2min）。④还债三件（109 候补
-# 清账）：tmpfiles meizu20-tftp-root.conf（TFTP 根持久化，一百零七坑收尾）+
-# meizu20-sensors-tempjson.conf（temp.json 可写路径，hexagonrpcd ~980 行/boot
-# 刷屏根治：persist 未挂载⇒PD 字面路径写开必败）+ meizu-touch-load.sh 定向绑
-# 98c000.i2c（hub_3 相机路径自动踢，108 两连手踢固化）。
-# r70 (2026-11-20, r69 上机验收补丁 = 数据面判据诚实化 + 内核 r101 配套):
-# ①r69 上机两 boot 实证数据面 IPA init 握手死窗（内核期 modem autostart 早于
-# 握手窗 → modem 侧 IPA assert「Init message from A7 not yet received」crash ×3
-# + AP 侧 -110 永不重试 → rmnet_ipa0 永不建）→ 内核 r101 = pas 驱动 DT 开关
-# qcom,autostart-off（fork 12dcde3033c8）+ DTS 4080000 关自启 + keeper 延时
-# start ~boot+35s（复刻 103 实证好窗；官方 autostart 语义的时序等价物）。
-# ②d1_dataup.sh 判据三处诚实化：bounce 后重铺 rmnet0 默认路由（接口 down 时
-# 内核删路由 = 塌点）+ addr flush 防 dial 回现值双地址（-I 源选择踩旧 context
-# = 假阴性）+ 判据 ping 加 -I rmnet0 硬判（裸 ping 走 wlan0/usb0 = WiFi 共存
-# 语境判据假绿，103~109 历史 PASS 语境存疑）。
-# r73 (2026-11-22, WiFi 无网络轮 + TD-11 根修配套): ①d1_dataup.sh 路由策略 =
-# WiFi 优先——蜂窝默认路由 metric 50→700（wlan0 DHCP=600 压过蜂窝；WiFi 掉线
-# 时蜂窝独占默认路由自动接管；本 boot 实证数据面 PASS 后静默死[TX 108/RX 0
-# 无 fatal]，metric 50 死路由残留 = WiFi 黑洞真凶）。②cell-keeper.sh 加数据
-# 面看门：rmnet0 默认路由在位时每轮 -I 硬判一发，两连败撤路由让 WiFi 接管
-# （keeper 原本只守注册面，数据面死无人管）。TD-11 真凶 = 主线 DT 缺 IPA IMEM
-# 恒等映射（stock qcom,additional-mapping <0x146a8000 0x146a8000 0x2000>），
-# 内核 r131 DTS 补齐（shum-elli/meizu20-linux 轮实证）。
-# r74 (2026-11-22, r73 上机首 boot 双 bug 修): ①keeper 看门 grep 串
-# "default dev rmnet0 metric 700" 不匹配实际输出 "default dev rmnet0 scope link
-# metric 700"（scope link 隔中间）= 看门永不触发 → 放宽为 "default dev rmnet0"。
-# ②d1_dataup.sh dial 硬败不再读缓存地址走全流程（bindmux rc≠0 且无 addr = FAIL
-# 撤路由退出；本 boot 实证无卡态缓存旧地址 10.1.96.31 铺死路由 metric 700；
-# rc=0 无 addr 的回现值缓存兜底保留）。
-# r75 (2026-11-22, 数据面自动化固化 = 新 Release 前置排面 A): 手工 DPM+WDS 链
-# （d1_dataup.sh/d1_bindmux.py/cell-dataup.service）判负退役——一百二十·终验实锤
-# dial 通但 modem 侧 IPA 通道语义缺（bounce 一发 RX 秒死两 boot 复现）。数据面
-# 正解 = MM 拨号形态（同轮终验 ③：MM restart 重扫 → simple-connect apn=cbnet →
-# MM 自建 qmapmux0.0@rmnet_ipa0 → -I 硬判 12/12 长稳）：
-# ① mm-dial.sh + mm-dial.service —— boot 数据面自动化（Type=simple 零硬等待，
-#    r66/r69 律；failed 死锁 restart 重扫一次；bearer 活体取 IP/prefix/gw/DNS；
-#    铺 addr/route metric 700 = WiFi 优先；resolvectl 挂 bearer DNS
-#    default-route false = WiFi 优先解析/WiFi 掉蜂窝兜底；-I qmapmux0.0 硬判
-#    3 轮收敛；dial 硬败不走缓存 = FAIL 撤路由诚实退出[无卡 boot = 预期 failed
-#    无害在册，复活 = 插卡 restart mm-dial]）；
-# ② cell-keeper.sh 数据面看门 rmnet0 → qmapmux0.0 形态适配（判活/撤路全部跟
-#    qmapmux；复活提示 = restart mm-dial）；
-# ③ cell-switch.sh 尾接 mm-dial 自动重拨（数据面跟卡走）；
-# ④ tmpfiles meizu20-retire-dataup.conf（旧装机 cell-dataup enable 残链清扫，
-#    照 retire-pas 先例）+ preset enable dataup→mm-dial 换防 + NM unmanaged
-#    名单加 qmapmux*（MM mux 子接口结构性隔离，防 NM 半接管）。
-# ⑤ meizu20-dma-heap.conf（modules-load.d：system_heap/cma_heap boot 自载，
-#    排面 B 配套）：CONFIG_DMABUF_HEAPS_{SYSTEM,CMA}=m 久在但 misc 设备无
-#    open-time autoload（r59 uinput 同类），/dev/dma_heap 缺席 = libcamera
-#    SoftwareIsp 无分配器 = 纯 RAW 配置被 QtMultimedia 拒（11-22 探针
-#    "The configuration is not valid" 实锤）。
-# NM×qmapmux 集成挂候补不挡发布（排面 A）。
-# ⚠11-22 上机新雷（B 件 GUI 探针触发，挂候补）：plasma-camera 第二轮真正上电
-#    3P9 链（csiphy2 power-on @uptime10714）→ rpmh_write_batch AMC -110
-#    （uptime10960，RPM 固件通信超时，任务=CameraManager 实锤）→ icc 互斥锁
-#    雪崩（GPU gmu suspend 卡 icc_set_bw / sugov 卡 RPMH / jbd2/sda22 卡
-#    bio_queue_enter = UFS 队列冻结磁盘半瘫）→ sysrq-b 救回。108「camss 流挂
-#    D 态」家族的 RPMH 级变体；复燃条件与根因 = camss/RPMH 内核专项，GUI 相机
-#    上电路径在根治前有平台死锁风险。
-# r76 (2026-11-22, r75 上机首验修): mm-dial.sh mm_state() 解析——mmcli 的 state
-# 是裸值（qmicli 才有引号格式），且 grep "state:" 撞 "power state:" = 解析恒空 =
-# failed→restart 重扫分支永不触发（无卡态撞 "no Simple capabilities" 兜底 FAIL，
-# 诚实性未破但走错分支）。改 = 首条 "| state:" 精确锚定（sed -n 's/^ *| *state: *//p'）。
-# r77 (2026-11-22, r76 二验修): mmcli 输出带 ANSI 色码（管道下也上色，state 值 =
-# ESC[31mfailed[0m）= 比较永假依旧走错分支；mm() 统一剥码 + state 锚定改
-# ".*| *state:"（state 在 Status 头行上，前有 Status 文本；power state 不匹配）。
-# 设备直验：解析输出干净 "failed" ✓。
-# r78 (2026-11-25, 蜂窝 UI 开关轮[无卡限定]): plasma-nm 的 CellularModem（快速
-# 设置"移动数据"开关 + kcm_cellular_network）要求 NM 存在与 MM modem 对应的
-# ModemDevice；qrtr0 在 r75 unmanaged 名单里 ⇒ m_nmModem=null ⇒ 开关死（点击只
-# 跳设置页）+ "APN 未配置"（11-25 用户报，源码级取证 libs/cellular/cellularmodem.cpp）。
-# ① 00-nura-qrtr-unmanaged.conf 摘出 qrtr0（rmnet_ipa0/rmnet0/qmapmux* 照旧隔离）；
-# ② 两枚 gsm profile 入包（cbnet=广电真值 / cmnet=移动），均 autoconnect=false
-#    ——true 会让 NM 开机自动拨号，重蹈一百零四"NM auto-enable = 双 active 漂移
-#    循环加速器"，并与 mm-dial/keeper 抢链路；boot 数据面仍归 mm-dial/keeper，
-#    本轮只让 UI 看见设备与 APN（有卡窗口再验开关 On/Off 三分支）。
-# ⚠部署：机上 11-22 手工件 /etc/NetworkManager/system-connections/
-# meizu-mobile-data.nmconnection（无 autoconnect 行=默认 true）须先删再装包，
-# 否则 apk 撞 untracked 文件；包内同名 profile 替代之（uuid 已固定）。
-# r79 (2026-11-25, r78 轮实测副产物): mm-dial.sh [5/6] BP 抓取修——modem 输出
-# "initial bearer path"（Status 节的 initial-EPS 对象，无用户面配置）排在 Bearer
-# 节 paths 之前，grep -o | head -1 抓错对象（r78 boot 实证：initial=Bearer/1 vs
-# 数据 bearer=Bearer/0 ⇒ -b 1 无 IPv4 = 三连 FAIL 数据面死）。改 = 遍历全部
-# bearer 引用取「connected: yes 且带 IPv4」者。触发语境 = MM restart/NM 冲突
-# 搅动后的 bearer 编号漂移；fresh boot 未必复现，但抓取法本身脆弱必修。
-# ★同轮并存定谳：本平台 IPA 路径 = 单 call 域——mm-dial 占线时 NM 激活
-# （cmnet）= call-already-present 冲突且 MM 断开流程把旧 bearer 带走（双死），
-# NM 与 mm-dial 互斥不可并存；P3 取舍从「可能」变「确定」（详见 nura 执行卡）。
-# r80 (2026-11-25, P3 蜂窝标准化——用户拍板「跟着上游来」)：数据面交还 NM 标准
-# 形态。依据 = 11-25 P2 实测：NM 拨号全链通（qmapmux0.0 IP + 表 1430 + WiFi
-# 掉线时默认路由晋升主表 = failover 原生可用；DNS 断粮时 resolved 走上游默认
-# FallbackDNS 兜底实证可解析）+ 单 call 域互斥。改动四件：
-# ① 两枚 profile autoconnect=true（上游默认；单 active 槽姿态在位压制 104 循环）；
-# ② preset mm-dial enable→disable（boot 数据面 = NM autoconnect；unit 保留 ship
-#    供手工救援）；旧装机 enable 残链 = tmpfiles meizu20-retire-mmdial.conf 清扫
-#    （retire-pas/dataup 先例）；
-# ③ cell-switch.sh 数据尾改 NM autoconnect 跟卡（显式 mm-dial 重拨 = 双死路径）；
-# ④ keeper 不动——其数据面看门只 grep 主表 qmapmux 默认路由，NM 形态路由在表
-#    1430 ⇒ 结构性失活；注册面自愈照旧。
-# DNS 已知小缺口（接受）：NM 收到 carrier DNS 但不推 resolved（qmapmux 被注册为
-# Generic device，push 环节 NM 侧断），断 WiFi 时走 FallbackDNS（quad9）——
-# 纯上游默认行为，非功能缺口；复燃 = NM upstream 查 push 路径。
-# r81 (2026-11-25, P3 reboot 全验暴露的隐性依赖)：mm-dial 退役连带拔掉了它内嵌的
-# boot 救援（[1/6] 等 modem 对象 + [2/6] failed→restart MM 重扫）——本平台
-# MM×qcom-soc boot 竞速常态性落 failed/power-off（r80 reboot 实证：无人救援 ⇒
-# NM autoconnect 永远 unavailable ⇒ 蜂窝数据 boot 不起）。补 cell-mm-rescue
-# oneshot 两件（.sh + .service）：只救 modem 状态（failed→restart MM，≤2 轮有界），
-# 不拨号不铺路——数据面仍 = NM 标准形态；preset enable；无卡重扫一次无害
-# （r75 时代每 boot 都在做）。⚠unit After 严禁 multi-user.target（pas 自环前科）。
-# r82 (2026-11-26, P3 收尾折中——用户拍板): resolved FallbackDNS vendor drop-in
-# （/usr/lib/systemd/resolved.conf.d/）——把断 WiFi 兜底 DNS 从上游默认 quad9 换成
-# 移动 carrier DNS（211.139.5.27/28，bearer 实录）+ AliDNS 223.5.5.5（carrier
-# 中立）。补偿 carrier DNS 不落 resolved 的 NM push 缺口（r81 验收注记）；
-# FallbackDNS 仅在所有口无 DNS 时启用（WiFi 在 = 沉默），不改日常解析路径。
-# 根治仍挂 NM upstream 候补。
-# r89 (2026-11-27, Flyme 取证轮回程镜像前置——机上直装件收编): 全新 userdata
-# 镜像要等价于现网日用态，机上 apk add 的直装件必须进 depends（依赖不进 world、
-# 重刷即丢）。清单 = /etc/apk/world 对 chroot 基线 + UI _pmb_recommends 的差分：
-# ① 128 轮拍照查看链四应用 koko/gwenview/kalk/qrca（calindori/alligator 用户已
-#    卸载，不收；krecorder/kclock 等已由 UI recommends 覆盖）；② gnss-share 两件
-#    （GNSS 共享，active）；③ ofono（106 乙探针残留，本机零枚举 inert，保态收编）；
-# ④ 调试三件 i2c-tools/v4l-utils/strace（历轮取证常备）；⑤ libcamera +
-#    libcamera-ipa 显式化——本地 temp/libcamera 99990.8.0-r2 版本最高自然胜出，
-#    IPA 子包显式防「apk add 主包 purge 子包」类缺席（127 坑册）。
-# 升级安全：现网全装，apk add 幂等零行为变化。
-# r88 (2026-11-27): +xwayland —— kwin_wayland 开机拉起 Xwayland 失败
-# （"kwin_xwl: Xwayland process failed to start"，pmOS plasma-minimal 不带该包）
-# 但保留监听 fd + 会话照发 DISPLAY=:0 ⇒ 监听 backlog=0 无人 accept，任何碰
-# DISPLAY 的应用 connect 永久阻塞（plasma-camera 图标启动静默挂死、QML 无窗口
-# 无崩溃无日志；su 直拉不带 DISPLAY = 纯 wayland 从不触雷，故 127 轮全绿）。
-# r90 (2026-11-28, flashlight 快捷开关接线轮): plasma-mobile 的 flashlight
-# quicksetting 按 sysname glob "*:torch|*:flash" 选灯 → 本机唯一命中 =
-# pm8550 white:flash 死通道（灯电流由 SY7808 boost 供，stock 时代判词），真灯
-# white:flash_1/2 不沾 glob 且 sysname 无法用户态改名；brightness 写还不发
-# uevent（udevadm monitor 实测 0 条）→ 补 meizu-torch-mirror 两件（轮询 0.4s
-# 读死节点 brightness，非零=镜像 torch level 17 到 flash_1/2，零=灭；rmmod 窗
-# 重置重放）。preset enable（fresh 装机开箱可用；现网手工 enable 一次）。
+# r125 requires the in-kernel GENI guard, static QFS supplies and matching
+# userspace. Do not install on r206. See git history for retired bind scripts.
+# UCM calibrates both CSPL paths. Nura keeps its own callaudiod bridge,
+# PulseAudio remap, bounded KWin sensor gate and fixed-size image grow mask.
+# rmtfs -s starts MPSS. The UIM helper never cycles a working radio.
 depends="
 	iw
-	linux-meizu-meizu20
+	bluez
+	linux-meizu-meizu20>=7.4-r207
 	postmarketos-base
 	postmarketos-usb-moded
 	postmarketos-usb-moded-default-profile-developer
 	qbootctl
+	qbootctl-systemd
+	findmnt
+	util-linux-misc
 	busybox
 	systemd
 	neard
 	neard-systemd
 	xwayland
-	firmware-meizu-meizu20
+	firmware-meizu-meizu20>=1-r6
 	e2fsprogs-extra
 	flatpak
 	gnome-software-plugin-flatpak
@@ -443,7 +74,7 @@ depends="
 	rmtfs
 	rmtfs-systemd
 	rmtfs-udev
-	modemmanager
+	modemmanager>=1.25.95_git20261130-r8
 	81voltd
 	81voltd-systemd
 	callaudiod>=0.1.99-r2
@@ -463,7 +94,7 @@ depends="
 	gnss-share-systemd
 	ofono
 	i2c-tools
-	meizu20-tools>=0.2.0-r54
+	meizu20-tools>=0.2.0-r61
 
 	v4l-utils
 	strace
@@ -471,7 +102,7 @@ depends="
 	gwenview
 	kalk
 	qrca
-	libcamera>=999990.8.0_git20261118-r23
+	libcamera>=999990.8.0_git20261118-r27
 	libcamera-ipa
 	libqmi
 	curl
@@ -491,30 +122,15 @@ source="
 	modprobe.conf
 	60-meizu20-uinput.rules
 	60-meizu20-ir.rules
-	meizu20-uinput.conf
 	70-meizu20-vibra.rules
-	qbootctl-meizu.service
 	71-meizu20-fastrpc-rootpd.rules
 	80-device-meizu-meizu20.preset
-	meizu-touch-load.sh
-	meizu-amps-load.sh
-	meizu-audio-load.sh
-	meizu-bind-988000.sh
-	meizu-touch.service
-	meizu-amps.service
-	meizu-audio.service
-	meizu-retimer.service
-	meizu-noswr.service
-	meizu-quiet.service
-	meizu-memsleep.service
-	meizu-wowlan.service
 	10-meizu-no-watchdog.conf
 	10-meizu-watchdog-relax.conf
 	10-meizu-journald-sync.conf
 	meizu-grow-rootfs.service
 	meizu-dsp-mount.service
 	meizu-dsp-mount.sh
-	devshell.service
 	MEIZU20.conf
 	HiFi.conf
 	MEIZU20-tplg.bin
@@ -527,12 +143,8 @@ source="
 	meizu-sensors-barrier.sh
 	meizu-sensors-barrier.service
 	meizu-sensors-ordering.conf
-	meizu-bind-nfc-haptics.sh
-	meizu-bind-nfc-haptics.service
 	70-meizu20-neard.rules
 	meizu20-neard.conf
-	meizu-sndcard-bind.service
-	meizu-sndcard-bind.sh
 	meizu-audio-route.sh
 	meizu-audio-route.service
 	meizu-call-audio
@@ -546,7 +158,6 @@ source="
 	ddcutilrc
 	61-meizu20-i2c-uaccess.rules
 	73-meizu20-dma-heap.rules
-	nm-initrd-generator.sh
 	fingerprint-auth
 	smartcard-auth
 	postlogin
@@ -556,8 +167,6 @@ source="
 	cell-switch.sh
 	mm-dial.sh
 	mm-dial.service
-	cell-mm-rescue.sh
-	cell-mm-rescue.service
 	meizu20-resolved-fallback.conf
 	cell-keeper.service
 	10-unlimited-retry.conf
@@ -566,9 +175,6 @@ source="
 	meizu20-retire-dataup.conf
 	meizu20-retire-mmdial.conf
 	meizu20-retire-wfi.conf
-	meizu20-retire-mmrescue.conf
-	meizu-power-config.sh
-	meizu-power-config.service
 	meizu-background-a510.conf
 	meizu20-dma-heap.conf
 	meizu20-sensors-tempjson.conf
@@ -582,10 +188,30 @@ source="
 	meizu-gnss-xtra.service
 	meizu-gnss-xtra.timer
 	meizu20-gnss.conf
+	60-meizu20-console.conf
+	75-meizu20-idle-pm.rules
+	80-meizu20-audio.rules
+	85-meizu20-power.rules
+	meizu20-power.conf
+	meizu-session.conf
+	meizu-session-floor.service
+	meizu-background-ceiling.service
+	meizu-wowlan@.service
+	meizu-cell-resume.service
+	meizu-cell-check.service
+	meizu-sim-watch.service
+	meizu-net-standby.service
+	meizu-cell-health
+	meizu-sim-watch
+	meizu-net-standby
+	meizu-gnss-qrtr-wait
+	meizu-call-idle.c
+	meizu-mobile-data-cmcc.nmconnection
 "
 
 build() {
 	devicepkg_build $startdir $pkgname
+	$CC $CFLAGS -O2 -Wall -o "$srcdir"/meizu-call-idle "$srcdir"/meizu-call-idle.c $(pkg-config --cflags --libs qmi-glib)
 	$CC $CFLAGS -O2 -Wall -o "$srcdir"/meizu-gnss-xtra \
 		"$srcdir"/meizu-gnss-xtra.c $(pkg-config --cflags --libs qmi-glib) -lm
 }
@@ -617,33 +243,15 @@ package() {
 	devicepkg_package $startdir $pkgname
 	install -Dm644 "$srcdir/modprobe.conf" \
 		"$pkgdir"/etc/modprobe.d/50-meizu20-blacklist.conf
-	# r59: uinput for Steam Input virtual gamepads (see r59 note above).
+	# uinput for Steam Input virtual gamepads.
 	# Rule numbering: 60 < systemd 70-uaccess.rules - the TAG must be set
-	# before systemd's rule consumes it. modules-load.d gives the module a
-	# boot-time load (misc has no open-autoload).
+	# before systemd's rule consumes it. BlueZ loads uinput and uhid
+	# at boot (misc has no open-autoload).
 	install -Dm644 "$srcdir/60-meizu20-ir.rules" \
 		"$pkgdir"/usr/lib/udev/rules.d/60-meizu20-ir.rules
 	install -Dm644 "$srcdir/60-meizu20-uinput.rules" \
 		"$pkgdir"/usr/lib/udev/rules.d/60-meizu20-uinput.rules
-	install -Dm644 "$srcdir/meizu20-uinput.conf" \
-		"$pkgdir"/usr/lib/modules-load.d/meizu20-uinput.conf
-	install -Dm755 "$srcdir/meizu-touch-load.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-touch-load.sh
-	# r8: i2c10/888000 amp bind (CS35L45 x2), meizu-amps.service.
-	install -Dm755 "$srcdir/meizu-amps-load.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-amps-load.sh
-	# r9: ordered WCD9385 SWR chain bring-up (autoload never probes),
-	# meizu-audio.service.
-	install -Dm755 "$srcdir/meizu-audio-load.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-audio-load.sh
-	# r7: 988000 (i2c_hub_2) safe-bind helper (whitelist candidate, U3
-	# round 2026-09-30); unitized by r8 meizu-retimer.service.
-	# 880000 stays lethal.
-	install -Dm755 "$srcdir/meizu-bind-988000.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-bind-988000.sh
-	for u in qbootctl-meizu meizu-touch meizu-amps meizu-audio meizu-retimer \
-		meizu-noswr meizu-quiet meizu-memsleep meizu-grow-rootfs \
-		meizu-wowlan meizu-dsp-mount devshell meizu-sndcard-bind meizu-audio-route meizu-call-audio; do
+	for u in meizu-grow-rootfs meizu-dsp-mount meizu-audio-route meizu-call-audio; do
 		install -Dm644 "$srcdir/$u.service" \
 			"$pkgdir"/usr/lib/systemd/system/$u.service
 	done
@@ -718,22 +326,6 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/meizu-sensors-barrier.service
 	install -Dm644 "$srcdir/meizu-sensors-ordering.conf" \
 		"$pkgdir"/usr/lib/systemd/system/plasma-mobile.service.d/meizu-sensors-ordering.conf
-	# r22 (2026-10-04 device day): meizu-bind-nfc-haptics.service binds the
-# boot-orphan SEs a80000 (NFC) + 994000 (haptics) every boot (autoprobe
-# race family; both live-traffic-verified safe). 880000 stays lethal.
-# r50: bl-clamp deleted (see r50 comment above) - the r55+ kernel
-	# backlight floor (panel-boe-meizu20 BL_MIN) is the only guard now.
-# r22: bind the boot-orphan GENI SEs every boot - a80000 (NFC nfc@28)
-# and 994000 (haptics AW8697@5a) never auto-bind (autoprobe race
-# family); both live-traffic-verified safe 2026-10-04 device day.
-# r23 (2026-10-04, AW8697 driver round): 70-meizu20-vibra.rules tags the
-# new aw8697-haptics input device FEEDBACKD_TYPE=vibra - feedbackd's
-# manager only probes devices with that udev property (the feedbackd
-# package rules cover other drivers, not this name).
-	install -Dm755 "$srcdir/meizu-bind-nfc-haptics.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-bind-nfc-haptics.sh
-	install -Dm644 "$srcdir/meizu-bind-nfc-haptics.service" \
-		"$pkgdir"/usr/lib/systemd/system/meizu-bind-nfc-haptics.service
 	# Start the daemon on adapter discovery. Leave RF off until requested.
 	install -Dm644 "$srcdir/70-meizu20-neard.rules" "$pkgdir"/usr/lib/udev/rules.d/70-meizu20-neard.rules
 	install -Dm644 "$srcdir/meizu20-neard.conf" "$pkgdir"/etc/neard/main.conf
@@ -751,8 +343,7 @@ package() {
 		"$pkgdir"/usr/share/alsa/ucm2/Qualcomm/sm8550/MEIZU20.conf
 	install -Dm644 "$srcdir/HiFi.conf" \
 		"$pkgdir"/usr/share/alsa/ucm2/Qualcomm/sm8550/HiFi.conf
-	# r25: meizu-audio-route pins the playback routing every boot (S1);
-	# pulseaudio owns the PCM, this owns the mixer state.
+	# UCM owns both protected paths. The card event only verifies them.
 	install -Dm755 "$srcdir/meizu-audio-route.sh" \
 		"$pkgdir"/usr/lib/meizu20/meizu-audio-route.sh
 	install -Dm755 "$srcdir/meizu-call-audio" "$pkgdir/usr/lib/meizu20/meizu-call-audio"
@@ -761,10 +352,6 @@ package() {
 		install -Dm644 "$srcdir/voice-$route.mzv" \
 			"$pkgdir/usr/lib/firmware/qcom/sm8550/meizu/voice-$route.mzv"
 	done
-	# r48: sound card attach floor as a real script (verify-retry loop);
-	# the unit file just points at it now.
-	install -Dm755 "$srcdir/meizu-sndcard-bind.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-sndcard-bind.sh
 	# r48: earpiece stays earpiece - media L+R remapped onto the main
 	# speaker (pulseaudio >= 16 reads /etc/pulse/default.pa.d/).
 	install -Dm644 "$srcdir/meizu20-spk-mono.pa" \
@@ -809,11 +396,6 @@ package() {
 	#    `pulseaudio --start`.
 	install -Dm644 "$srcdir/meizu20-pulseaudio-no-x11.conf" \
 		"$pkgdir"/usr/lib/systemd/user/app-pulseaudio@autostart.service.d/meizu20-no-x11.conf
-	# 3) nm-initrd-generator.sh exits 1 every boot (networkmanager-systemd
-	#    generator on a non-initrd system): /etc shadows /usr/lib per
-	#    systemd.generator(7).
-	install -Dm755 "$srcdir/nm-initrd-generator.sh" \
-		"$pkgdir"/etc/systemd/system-generators/nm-initrd-generator.sh
 	# 4) kde-fingerprint/kde-smartcard reference fingerprint-auth,
 	#    smartcard-auth and postlogin PAM stacks that no package ships
 	#    here: comment-only stubs = empty substack, no more
@@ -825,32 +407,43 @@ package() {
 		"$pkgdir"/etc/pam.d/smartcard-auth
 	install -Dm644 "$srcdir/postlogin" \
 		"$pkgdir"/etc/pam.d/postlogin
-	# r61: waydroid container network fix, baked (see depends comment).
+	# r61: waydroid container network fix, baked.
 	# inet filter waydroid0 pass rules + self-owned waydroid_mss MSS-clamp
 	# table (upstream path MTU < 1500, ICMP frag-needed lost in NAT).
 	# Purely additive snippet - never `nft -f` the main file on a live
 	# system (flush ruleset kills the lxc tables; restart nftables ditto).
 	install -Dm644 "$srcdir/52_waydroid.nft" \
 		"$pkgdir"/etc/nftables.d/52_waydroid.nft
-	# r64: cellular automation (see r64 note above); r75: mm-dial replaces
-	# the retired d1_dataup/bindmux DPM chain.
+	# Boot only provisions missing sessions. NetworkManager owns data.
 	install -Dm755 "$srcdir/cell-keeper.sh" \
 		"$pkgdir"/usr/lib/meizu20/cell-keeper.sh
 	install -Dm755 "$srcdir/mm-dial.sh" \
 		"$pkgdir"/usr/lib/meizu20/mm-dial.sh
-	# r81: boot-time MM failed-state rescue (ex-mm-dial [1/6]+[2/6]; see r81 note)
-	install -Dm755 "$srcdir/cell-mm-rescue.sh" \
-		"$pkgdir"/usr/lib/meizu20/cell-mm-rescue.sh
-	install -Dm644 "$srcdir/cell-mm-rescue.service" \
-		"$pkgdir"/usr/lib/systemd/system/cell-mm-rescue.service
-	# r109: 功耗软配置 oneshot（graphical 后）+ user 管理器 background.slice 钉 A510 drop-in
-	install -Dm755 "$srcdir/meizu-power-config.sh" \
-		"$pkgdir"/usr/lib/meizu20/meizu-power-config.sh
-	install -Dm644 "$srcdir/meizu-power-config.service" \
-		"$pkgdir"/usr/lib/systemd/system/meizu-power-config.service
+	# Hardware events and slice activation replace global boot-time polling.
+	units="$pkgdir/usr/lib/systemd/system"
+	for rule in 75-meizu20-idle-pm 80-meizu20-audio 85-meizu20-power; do
+		install -Dm644 "$srcdir/$rule.rules" "$pkgdir/usr/lib/udev/rules.d/$rule.rules"
+	done
+	install -Dm644 "$srcdir/60-meizu20-console.conf" "$pkgdir/usr/lib/sysctl.d/60-meizu20-console.conf"
+	install -Dm644 "$srcdir/meizu20-power.conf" "$pkgdir/usr/lib/tmpfiles.d/meizu20-power.conf"
+	for u in meizu-session-floor meizu-background-ceiling; do
+		install -Dm644 "$srcdir/$u.service" "$pkgdir/usr/lib/systemd/user/$u.service"
+	done
+	install -Dm644 "$srcdir/meizu-session.conf" "$pkgdir/usr/lib/systemd/user/session.slice.d/50-meizu-power.conf"
+	for u in meizu-wowlan@ meizu-cell-resume meizu-cell-check meizu-sim-watch meizu-net-standby; do
+		install -Dm644 "$srcdir/$u.service" "$units/$u.service"
+	done
+	for tool in meizu-cell-health meizu-sim-watch meizu-net-standby meizu-gnss-qrtr-wait; do
+		install -Dm755 "$srcdir/$tool" "$pkgdir/usr/lib/meizu20/$tool"
+	done
+	install -Dm755 "$srcdir/meizu-call-idle" "$pkgdir/usr/libexec/meizu20/meizu-call-idle"
+	mkdir -p "$units/sleep.target.wants" "$units/multi-user.target.wants"
+	ln -s ../meizu-cell-resume.service "$units/sleep.target.wants/"
+	ln -s ../meizu-sim-watch.service "$units/multi-user.target.wants/"
+	ln -s ../meizu-net-standby.service "$units/multi-user.target.wants/"
 	install -Dm644 "$srcdir/meizu-background-a510.conf" \
 		"$pkgdir"/usr/lib/systemd/user/background.slice.d/50-meizu-power.conf
-	# r82: resolved FallbackDNS compromise for the carrier-DNS push gap (r81 note)
+	# r82: resolved FallbackDNS compromise for the carrier-DNS push gap
 	install -Dm644 "$srcdir/meizu20-resolved-fallback.conf" \
 		"$pkgdir"/usr/lib/systemd/resolved.conf.d/meizu20-fallback-dns.conf
 	install -Dm755 "$srcdir/cell-switch.sh" \
@@ -859,7 +452,7 @@ package() {
 		install -Dm644 "$srcdir/$u.service" \
 			"$pkgdir"/usr/lib/systemd/system/$u.service
 	done
-	# r90: flashlight quicksetting mirror (see r90 note above)
+	# r90: flashlight quicksetting mirror
 	install -Dm755 "$srcdir/meizu-torch-mirror.sh" \
 		"$pkgdir"/usr/lib/meizu20/meizu-torch-mirror.sh
 	install -Dm644 "$srcdir/meizu-torch-mirror.service" \
@@ -882,21 +475,19 @@ package() {
 		"$pkgdir"/usr/lib/systemd/system/rmtfs.service.d/10-unlimited-retry.conf
 	install -Dm644 "$srcdir/00-nura-qrtr-unmanaged.conf" \
 		"$pkgdir"/usr/lib/NetworkManager/conf.d/00-nura-qrtr-unmanaged.conf
-	# r78: gsm profiles for the plasma-nm cellular UI (quicksettings toggle +
-	# kcm_cellular_network). NM refuses keyfiles wider than 0600; autoconnect
-	# is false in both files (see the r78 note above for why).
-	for nmprof in meizu-mobile-data-cbnet meizu-mobile-data-cmnet; do
+	# NM selects operator-bound APNs first. Keep auto-config as fallback.
+	for nmprof in meizu-mobile-data-cbnet meizu-mobile-data-cmnet meizu-mobile-data-cmcc; do
 		install -Dm600 "$srcdir/$nmprof.nmconnection" \
 			"$pkgdir"/etc/NetworkManager/system-connections/$nmprof.nmconnection
 	done
 	# r69: tmpfiles 三件（TFTP 根持久化 / meizu-pas 退役清扫 / temp.json 可写
 	# 路径，详见 r69 注记）；r83: tempjson conf 根治版（路径挪 -R 根 + fastrpc
 	# 属主，配 hexagonrpcd r9 0006 写支持，详见 conf 头注）。
-	for t in meizu20-tftp-root meizu20-retire-pas meizu20-retire-dataup meizu20-retire-mmdial meizu20-retire-wfi meizu20-retire-mmrescue meizu20-sensors-tempjson; do
+	for t in meizu20-tftp-root meizu20-retire-pas meizu20-retire-dataup meizu20-retire-mmdial meizu20-retire-wfi meizu20-sensors-tempjson; do
 		install -Dm644 "$srcdir/$t.conf" \
 			"$pkgdir"/usr/lib/tmpfiles.d/$t.conf
 	done
-	# r75: dma-buf heaps boot load (libcamera SoftwareIsp allocator; r75 note ⑤).
+	# r75: dma-buf heaps boot load (libcamera SoftwareIsp allocator).
 	install -Dm644 "$srcdir/meizu20-dma-heap.conf" \
 		"$pkgdir"/usr/lib/modules-load.d/meizu20-dma-heap.conf
 	# r66: 掩蔽上游 hexagonrpcd-adsp-sensorspd（与本机 udev 触发的 meizu-sensorspd
@@ -917,53 +508,34 @@ cce87ca127b1d907622c6340d329a9f849f840f7b66a8b2b6da5ad009dcf2f8dbbc1da50d0873270
 4080c209548d5ca3b43e2b9ab13d832eadce1f1ae097c88ca2db287c35166023439ce48752a6e47bb94046417c81c817cf75dd5d5600aae3484ed3b3beaf7c14  qfs4008-tee-probe
 dab0a7a61bfc1f251bf0ad4844cbf6dd7a95d9939be29326760113be0a6ed1aa426634e908de518fb4279e261a14e9c33bd0a34d0ac1cfe214232739a1b51215  fingerprint.elf
 baf030d563372c7ea2872d76e9dbaaec1bc0807bbe758187e63c3b70b9cc1ecdfae67c9e0356d3ba4656ab7ea2a95eb7825c5c6cfbe04681913f1e847f38a412  deviceinfo
-2ca3f09a3820c49ea70922c5c52dd14a76ef399deff5858331aa0f628772243bb32103f9d5c3da1ea0d7e92fef5304bce642120e625a360e29da17c25a90b249  modprobe.conf
+fee13d6f4cbce55013574e62619e27e0413e6a492edbe9905c0f6da9fb243e29ae34c32c3465f88bb09d6d58ed2f069aa73f91ca45ad5e05952e84b7e214b506  modprobe.conf
 aa684e2cb113d7abe78b45935d52b9bf38b0660198ae43be3ad4d7176f4ad7eaa9ad974a574bb2afa99a34560774cf1646d38ac08242cca00a6ee0612dfd5304  60-meizu20-uinput.rules
 dead2c8dcb7063c1d54fde1b9ecdc9db65a438acff9e79e57e317be9c83534f4d608b1822904b0f8273ce0ead75461253923043f460570d4e84fb087085f2566  60-meizu20-ir.rules
-210e6694e0373e5d4f3615fa667e4f884dd48a9a375962fb30071f13d5190375f6ea5b2b7b2e593d7fa58a4f56855e0a9d2d1813c3e943bc9df48c89fab5bb2f  meizu20-uinput.conf
 1cfbc57174ea14cc0771dba916343bc41a703d046e3be38bad893eb71539ecf58c18108fba2bdf7fcea461d0d934b38dcb4161816984bce5fbb84e4eeaf281ca  70-meizu20-vibra.rules
-c33bd7cb8e0054144701c76db456c64c92f3631dabfd481a9ad47319a8edd868302514b2c692d2050d25c4cf4df34f82df5d1a7994436a591cc185e8ee7400b1  qbootctl-meizu.service
 c979e37311a45a64500f7b405f6f78ccbf718eadc3f9b9444e654ec204d6d7a009b04aa3c9d38c40e8221dbe886e105018c70d9418cf12e88a51af7622f4c944  71-meizu20-fastrpc-rootpd.rules
-cb71487739563381fcb3c1f2927f7f4a8f075c0d55ba26df931713c282acf4ebb577227856084f6222e510b1743e4348d2a2e2f781c72ae29ab3d59266c892fd  80-device-meizu-meizu20.preset
-6386e9dc7f9dbfa83abd81bd4786c39c365f0dd91cf5ec85d601c23860840da15026ea5e741cfcc7682b42e08e89f886fdbcee641358077d5e527a7293c7fe57  meizu-touch-load.sh
-48ef95afe39a985a923e786813bd822bd08afdf1702edb32f3ae25962bd92069ba3d4f65564aabf67e894bd296b59998035518fa7c75b56df8a138ad15a2e9a1  meizu-amps-load.sh
-c1ca27a3f131ab18a8f1acaaeb52538648a562f50f6b94b954e782c02acaeb3e835b6fd6992e0a8c2b61783df388e8e4cb5dfa930557b51294ba7b6dd76451bc  meizu-audio-load.sh
-99d4196b2043876d2affc526e25a7f5df33c5472bb7c9d959fdb869b247cb31d75a3ff3834d866f591644deac3fb01be2b51119fd5a9e20237768a06e3d42a22  meizu-bind-988000.sh
-6c5c4b7653ea9e1ecfc2089534ec5864165aff1d154a9c0e3c5fcc77a810b7618a79f5ad0ad537bdf812680bc7aaddcc2e18caa0bae3229c55680eb7c0f6ac6f  meizu-touch.service
-5d519277eaa489ee396bd46d47ff5086f78e7971300d5d82a9fbf9e08bd61175f7eb77a91148bcd8f7bfd6161e25d2f9c31b7a05d7e4d876cdbbd15c19d198c2  meizu-amps.service
-d4f96514f68c662937f844b5a32e4461b77fa247b0c328629a1ae3d8bb16cffde76be6c119224f989b6b565a8ea7b72d64bbfe00f902f9c58984646126ce9e41  meizu-audio.service
-1f07fcc711d36b379ffd3c85c44011e0f48e97d9837e0af1a44a7472378f35dbe08f1b3bfe783bcf18a257dc76005be4e0124f12aed58a13c401d8b82edeff9d  meizu-retimer.service
-742ba2dd20f04133361adb1574f17eb7631ea3099e17e8ee2925001a675e0347c5c30a9e073343b1d38dffc367d23d809eb6ed2f091f2e5c61a45dd637c97774  meizu-noswr.service
-af0221ede8c923a5556a43e5ce95643e3a43abd84267ba61c48e39b88f1a1e6bc835fbfb29fb0cc1dfa15b207d37783965e974be4d97df7780b14d5c5ba7a5c0  meizu-quiet.service
-139861422e67dde7bcb13b430ff57017f8d731c48f349e2c668f20fac31043563682a2e67d6727bac283115239d2c0906178a7efa25b493361e7647b4487dc26  meizu-memsleep.service
-48db285cf6f9b641520c2f0f4e1cb5e99971c637bfcb7d396e2c90a5a3225aa4f349102dbff4efe32638a4b6bf3c440033c12d16132ef2f5c6e93e7b61cd4b9f  meizu-wowlan.service
+a0e3a5d449e2a365276ad9fc4284cff871409e252bab45d8aab71f1170ce975dd13d066aad71ae2ff00d0c8fa8b8495867e63189f4f095ec82dd584d9fb5c618  80-device-meizu-meizu20.preset
 aef03c236f25dd9fe445bd7ad0f17e3ef08ce5a2ae1d8e96e60c54c645c23e7ca7ab4850f19db667cfaa448f520434ba60efe15205a1aeaf984698a6d033bbb0  10-meizu-no-watchdog.conf
 590870cf1a1a649e1a8172d2b2b96cf174863ab176c488256c972c7669d189447b16b17f6405ab018442022305860296d960b199903cfea9922d45453676ecce  10-meizu-watchdog-relax.conf
 2460cc1105306e6c058c4fada082b6942176ce00da00e1db197e997e9e7ef36901dd88ace9a8c0057c98ee7d92049e878bc94da086001394758a8925da18d853  10-meizu-journald-sync.conf
 b7db62b317a1fb0cf2010358ece27b9da5763a9f62e455c9582abb177aef5bf60025b437f8a7df3f7906d83bdb169803c6f8bd7e5beea570f44a295bf676d9fa  meizu-grow-rootfs.service
-d8e490072aa3f10e1493f0ea0ea0f7c260d6fd644c258151203a8153633068a048db7d1db8a14755155f98acafba5d9e7da298f05528aa4a26e30ebfe4930b91  meizu-dsp-mount.service
-4b739042531fcefd6fcf7f7520157414d4f264495e72d3dc3e7a2cf657ec198a03c21ce11bb8358aba4d1cd696e70d6125511ffd7fb311374ca5caff4ddc5fe6  meizu-dsp-mount.sh
-1b110900f88d609d8e555102c653bb21948149db6c9d07547b8d5e4de1f4ece4204ae5c85a027f6654a9b72ccddbc5668183c7845cb95c7dd74030397788dfc7  devshell.service
-23425b29f58ff9dec964d38621ba9151d428e1d6ed581505e46a5049e938eda8efc465d49db7eb60017ace7de4f8a48ef5e662acd672f77bbc77d17b11056922  MEIZU20.conf
-17eb371fa09b1730a4da564b1da0b847f313fbfebda02abe03315b6c8105baf0805415a27d0329479bb7fb87389e0922ce191909702ae1018bb57fe4c644dd29  HiFi.conf
+80c93de0937b7d42b22bb4162260c2b17642bca8c6e46c729e93a8d091265e2ba7c8e8b5a1bc890137d6e7b856097bd349e8f97409972845d4a57f6791fb84cd  meizu-dsp-mount.service
+f1a5b2dc3c01015d2062ac4dcc08a65cb16d4d56cc8210883ceb8aa6178309d5be9aa0cd25fd438f892ec5d2baf4582276ab0e50289ad0970efed8f9b527d89f  meizu-dsp-mount.sh
+36812c5705c5626293a70c5a4c4c7c25e1c9fc872ff8504423283dd823193ca49b8fd74e436f178ffa47cf5a7b5f9b9264118da763d94ecd224434b6cdfb3adb  MEIZU20.conf
+cc369c15e040461df790614b4e077d7ff271e284504d2fcb44ca5d76e9861b0fa12bd8efbbd16a603795dd92ade46e9802cb9ee20cb1845698767860a0006a11  HiFi.conf
 fef61344781e2847dc390a180683ea2cfaa22ed6668ded78f2db5f5878903f26e892fd30e8c2d6ccb469f6a7fe1ac4f318ab19be284f93d2a30956fc0fac763b  MEIZU20-tplg.bin
 4761799a99b6ef16d127cce87c0deca7fb4ca011cac976c87059ff203bed540ac6475e6eceabafc0e8677acb81713d2f65dfea325d160065c34934a8940e6f66  meizu-sensors-root.tgz
 6ed2a948dd0cbfdec531426102422c281a9e55a103cb44f29dc7b7c335052a987443b10d24738b209716bfad8981919025f85b717b4bab4c03d7af1f050812e9  meizu-sensorspd.service
 4657aceaca40f66fcb7a4dc7fce117ac6b3cabe449ee3aa1a37751ae90c1b03470b9225182f9ec100efc1dfa6d7db1d710960401a728c6a196a444d60149520b  72-meizu20-fastrpc-sensorspd.rules
 7ce42562a67a57a64a6d4a580f518260f56fa0d95d74af1836e6b188066931a6027a1366a32a1846edf310596cc0cbf958797f6dfee80c83a154f90989506237  libcamera-configuration.yaml
-9e77a3911bd9b46224faecd375d78b01f875df23b007412d9277bf141fce55d5e1301b5166baae21f156f0cfd3f3c7378518dacbba3820b22672c85982f1df1e  meizu-sensors-ready.sh
-4689a68dbcf154cd1cb7c417dab199ae71fca3f384e111961678afabcf7fa1a1482770b03e376352942d8d43286fd42628e479b9935922941f1ffc734687ee2d  meizu-sensors-ready.service
-7836926da80a1030c47fc3560abccdede475054cd69393ec8b93cac1b0176aea3f6fe99d4c557fcfa635a0b233d95ee12055b58a18eeb16197efbab432bd041f  meizu-sensors-barrier.sh
-c9d92680b13dbaed60abf91fe206d6101a888f8353188bba203726bf583ddf1d72ae164207708d1bf3f76445d7f0ae76f9d62e4790a7e38f98867dc9138370c2  meizu-sensors-barrier.service
-2cdfc46332e4e3713efad31de9b9e3998f2d36a4e11190ba107ed2401413206e75388905e3d4efd557351e91fefa18a66d9d626f82735201bc930b16684a0de0  meizu-sensors-ordering.conf
-b147413c4f0b25436494748e7c0d9cacac9d9bd546c81f9cfe3bfdc10d3b1bdb049d6d95b4511ef51f5278f5e61ec8e9f284bfcce9f09d3667aed584f63bf56b  meizu-bind-nfc-haptics.sh
-df31b2575dad8c2e69656e2eefdc0b2e9ee3c44286b32f23dc38073ed85c44ac229324408044917d3f649761d38530602fa213447d5106aa59809daacaa1b848  meizu-bind-nfc-haptics.service
+e926209aa35c6a3ed6a2270f59524810e312d1046f58266e3c36b70ac77f16061db2c2f6125d23648fc2488471666a2cf85a4ad608026fc126c493e59946d1e2  meizu-sensors-ready.sh
+46d5db9be17b6b6419cb21d8e7ee50c57bb0ac1bd9660841d223b40af76f868a64e4ef6213141bdc245902ff2467343255bae813c6d81e1bc8c292434832dab4  meizu-sensors-ready.service
+cc710732f58ae46d26951da2622b889bc741a3cee823a68326ba0cfc4ab02dae24e165ae4d18c15e6bb369c355e53d3483532aab9289aefa4165f89484fe942a  meizu-sensors-barrier.sh
+2ef519222f17456a03a53695181ec5b8b39361db5f28d42c5ce572c091a7f93b01f30f77940d7e2f23898f9fdedd957dd464a9c816c84cb883cf29b6d0c87ba5  meizu-sensors-barrier.service
+7540fc5a9bdff6f162b56cb8ac53936065ed80b8909e888280db57b35f90f47460a117f5eef88b5842b38e9a7919adedb653e907f1a34705f3fa9bf6e821b40e  meizu-sensors-ordering.conf
 f41a861998464118829acab174013f051eadb2b4c73a4e769b4dc4bd7e361dd1a21f5e3daf3f26c490b520fdf5ec26a7fe2131cd165ee25689940b08134977f3  70-meizu20-neard.rules
 473d055de930e11ccb88d2d5749529d26faef0f9633f1f81a32a314641160f6d1a01b8566261cfe31c40e99eb292a95a7eeec589673dc5f4bb5a0a95bbab6167  meizu20-neard.conf
-67ba2f6c508ed21af1bde159875ff835899766991e551f8752e31b64da0ee1c0a77ff19477a4d3d39a7da2f3f0755c71421ea8411b4d13224b179015dfb04949  meizu-sndcard-bind.service
-8d77a222411259b81b86c554b5030a7b2e5765d71343448bcdd3d500ed3a0c3c90b6382afaa5bbd88baebcb582175d781aab30e9d0e43f6e71d483f87f1909d3  meizu-sndcard-bind.sh
-061cf78a6c627da2cf8b8b1cbed4405505842a1ac8bfd1b3a769ba3407b205f36075dead7f23f9eda0720bacd1d260a0a129f20a5290dadc098c4126a4640068  meizu-audio-route.sh
-83c1bbb6022dc97d2c36e8da8f69ac05033c4eb924dc33ddcbd73e40d538cdbbbb81d88279530c7f45f259b019c6a81f56b5374b2072bb5c2ccb8862dd30f4a3  meizu-audio-route.service
+e289c6532a3be581a8cb5d9c586b5eb5020011fb62a791a3a249dae74c3b91764a8d4f0e2f9e3f60819ca2d0e37064289ee736bef05fa8b43a963cc98c292fd3  meizu-audio-route.sh
+b8347c933adf106f1b1e59c8532849cfce730f4129c8ad96a039b8e559cbe5359b17d7efe7793438eda756eaecded0676e6fc8ab9ef709335961ad18c40b7010  meizu-audio-route.service
 cccf30cc5720c29ffb43799bc51ce18bd27f41a90f3c41d080fb37eaf9c679eb5fa01e90014159d9319a3d129881046af7ac6fa993565785dce9166e00cdb33e  meizu-call-audio
 098b4fb4a5fffc838ccc935cd572945da09af8c3cc68fbdbb6554001773642831eec95b3d84d32a4220a929f68069ff6a8f81a58427a12ad2a9e912b66a1b280  meizu-call-audio.service
 e6d96e677a1544fb9396af78e1447e2dfae42ff1ac40842e5ab449985484f6b3020bbcf15efeb49d15c100d92872ac2d635684239a26690e90f3cd76852176bc  voice-earpiece.mzv
@@ -975,40 +547,53 @@ ed594130babbb6fee26e09656baa70ae97f2653c50abce509140c7f955e640b8c02cdb83a0a8a5a2
 d3ddf06d51b7220a28ad2f4722ab5cd5b8e589c3570574ad5ba81c3b825d74b7c768c5831a927ad2cf06f917fc0fb2d3cd479c0e67fd032e3019f854ea5bbcd8  ddcutilrc
 145cf3cf519836c127a1a01e34fc53422f031ccb685b1651f56512837d54789bf4f41dc63e3f2a74a5124e8a2819b93da93410a1441c4f0387050977c4861e53  61-meizu20-i2c-uaccess.rules
 ac1ea26437f7543912582fbe7ca6fe01e7ff97447fe3ea2311657fcd64cf49fd415a6cc387d933409ed8e05d08cdb583f5e2708891f0002b378f6613a181b829  73-meizu20-dma-heap.rules
-6c99adc35a7c5d96808ce2f4344550023c43030efb7485f0b06737fceb42247aa4d004d1fd5c4843a53ad19d69ca410502f709f930c2cb9bf1cf06b20e0416df  nm-initrd-generator.sh
 8f09477e3c181ab83276f5bb251e545e2132865c80b3ded91a374797140f7947f6350388ce9d207224c74b3596741a3fc7cfc474b463a830a607d151c20679fc  fingerprint-auth
 8f09477e3c181ab83276f5bb251e545e2132865c80b3ded91a374797140f7947f6350388ce9d207224c74b3596741a3fc7cfc474b463a830a607d151c20679fc  smartcard-auth
 8f09477e3c181ab83276f5bb251e545e2132865c80b3ded91a374797140f7947f6350388ce9d207224c74b3596741a3fc7cfc474b463a830a607d151c20679fc  postlogin
 b06304c50969b0a3e9151b07413c9ae625a40de1e9ab3460a0acc0778bd1059d64648f3007dc080ccda48d6d6aacf83f503a104299283afb4cde306a8e17c9ee  meizu20-pulseaudio-no-x11.conf
 7cd347f812d8d860e9db814a305f142edf003d0ca18029daa50f5d38cd084a272165bc20a28191e1cf8156fb82f6e5838f53229a23d63edc41e7285bbb92d98c  52_waydroid.nft
-db01bd2824ccd259a0f5abf3c6476c20e702d20e2d726e64dd4138e97801567ae8dfbd3eaec791565ce140097083c0fc35bdce6a05301dcca6d46c8acd55a990  cell-keeper.sh
+b60f6ff3fc82aa27adcc29f381c0ab2f000083e55005194de977b73ad404a46a23db4cf68bdccdacf12c8c610dd04e1297c8164c1d470e17883ae53b2de9948f  cell-keeper.sh
 5ac57ec600a8bb2dab55297c6191c09e935966fb7c93eebd0a1636f237907cb2ff9aaf95aabcbb41328ff34a9435da9d5ef52b3fa20f4fd86dde7e92a78624b6  cell-switch.sh
 dbf2d1c1ee587d39a6b7cf63233a587ad99341596735c6db4a8eda647c23e9ca9c0b7997e8ef5c7d0a2f576e8e1be3c9908783557efea0b9ba1527a83e12725a  mm-dial.sh
 d1835c1db6fa1d8c5e963edbc7921a4987268e9785a6c314917463b2a3da30fb7634068d8a4b408169d08ae67b20e9f362030e3c4527809174b2834dbbb2e5a3  mm-dial.service
-7cee95f7ef188fe53146fbf69a1f179cd5e98fde8347ae1a16092637763c65d954f7671fbd42dce7076acbb45ed3cfd7b78db2896fbe35ce53bd59753d46fe3d  cell-mm-rescue.sh
-50f76a1b3a07e6024745ceacc686ec3ac591774ef31a1798ec32fa45342b8231cc210bcbe3ab7d3ca8442ac2ac7550b1c37d34b81e67dba9e3b96546b6230cdb  cell-mm-rescue.service
 e5f0783b40cb7d304ff3da2ed5f7f9a658029c2c0a91976ad08fe9b9447b0c022aba174707f5cb6da9b137a7b60aefc112face4902ddeafc22ee73fb13cacb84  meizu20-resolved-fallback.conf
-ce94bef84bd129f01227649d42cf5553f46beb2aabc036adfad85e56c92d4b6b4a410c02fd374a0db3386bb3dbefce1c1de810717312ad87767a8f11d1055211  cell-keeper.service
+188348400a84e883d510f038c200cf839193719a7be588a9713496edd489e7d9d7d469c0513365839f3285eafd1a2fec7e76595f0581ae6d94bfcad4a9c4252b  cell-keeper.service
 d2d7ab5a091bb2bac791497d462e6a9ea01f5a335c37becf77a50849c4d20885e7cfda86544a2047d6a995370c0e496ec8188dfcd73f6913068a3159ff557de1  10-unlimited-retry.conf
 877a424cd96715ee647c0324755c66a72068a9293f549303e37d1f907fdf6c0ff35e98691a847823481a605e534d93e61dc8086160de3b1cc6716aa91ae31704  meizu20-tftp-root.conf
 d987fd43595210047d4f9143e33b6b3f08cef572369afbbc1be309108e140a15946210e43332a2a143bbb8c73908fc3169b9173d48b831b20d19a2e9e591bad7  meizu20-retire-pas.conf
 9b0cd1184f870dce3de5970dd474f1ef1d716939c569bd58c673d6bae74870032c10b84c0b698f85d6500c520376ea90b74f2944f7dbc7b26f46834035823f28  meizu20-retire-dataup.conf
 55843c5acbfa966b80eebd09436d2a3e8537d70f354db967e4b7ca335068ac708314bbcf4f2765f3b50726f6e2e0de610c8339dd48b4133bc8c5f4e65dd025ed  meizu20-retire-mmdial.conf
 122c6b07f992210cf4732862353dc0febb84988e30a5f1340fbb86da29f6558876ddbeaed280b0e81a90907897f1f0019b4d9579e46e5afa7ef83327923e5e78  meizu20-retire-wfi.conf
-384c3b2b4043e33a1a7f81ac27eb90aa2e0b959253aa3d171e157470ab3b855506a4d7f261e1d68b484b1d9822098acb50824f1ae0c16ba4f2f93d1d0c9d4b50  meizu20-retire-mmrescue.conf
-03110a4453e9a606175184a2ce52d8428261ea20cb8417d66152c8039ee58b7a8b06b3587981923f89de8a5643d9c8cc1b6e83038670967db46be9accf057bb0  meizu-power-config.sh
-4b52aef7fae6eb2665c778f9a922c75a02f29c5f38c287f18a444e09340b274e2e541f023b625be5d32549c4360fb8d70dfa0d6a10c6fc293c37ea8f4c5f2e8e  meizu-power-config.service
-f56bae21485fb2a174d5fad5373a069ea2965b1982de34bfe9ad9a253b32b56b127c28270529509aed2fbd0ae8a8f283e615118390f8752086fc08d48fe4e673  meizu-background-a510.conf
+c5bfe13ed0f682f8c4fa500f9c55e4e780809b364bd0dd09e9713455c9235d01c259104dfca7e23a8099e6cd22bf0954b460171a143e1e67ef58a314bd473674  meizu-background-a510.conf
 82c4ece11598800068fe902cfd04bd9ab7c5ea9146a623fc0fe7bfd914e47c8ff15a026302d34e8d6976b952d732c7d6cac242a82597e624bca9e007291ff6ea  meizu20-dma-heap.conf
 93733153b93ad2d1149f26841978e38360189a29565899d24c578e91e99192d99c0add9a25697ce32db418c8bb1269db1f19c7a1f6c736da215be0f5b174abc5  meizu20-sensors-tempjson.conf
 2a19289ecec6ef5c6f7de694b96bcc2664d09cae9597daf8f08446bdf9f83d4e4e5b28bcd073b0f42f55ad64cad397244d00da42758bf0c54c05dec4bbe07eda  00-nura-qrtr-unmanaged.conf
-7702f75e6a88b9b35c2baf258b9e662b92cda5e19fca8cc8d0f71452527ea1ef0729964ba565bf28403159bf17fe104875c2600c35ee92e7370354b20df73958  meizu-mobile-data-cbnet.nmconnection
-b5669206e6fea637c770351e8f2de2e9325a5541fab86e9f2f314118b8fef3dbfc266f3e78ea9c1d11be1740baa1e6958c91543ba4e91553dfa653eb7e2caf5a  meizu-mobile-data-cmnet.nmconnection
+60857979c5f4966d955464673cdb8ed3d096389d23ed5061a2d537d1a34649e1e7789fa6929fb1bdc5b978caf8a6e2606570fb2ab88d9621b70903ba1e65cec8  meizu-mobile-data-cbnet.nmconnection
+7e3a747eb6781ceb5db3cb025ba9a52bc08132a0cb43ac2d2968650e990d11fd4165f609740f3431cb0bc78391ecfcd828649657caf743755823ef4a64d27cef  meizu-mobile-data-cmnet.nmconnection
 7cd00a1f1676683be4ad8bfa77d0c0af602eb44b1a0dcf4ec3ddb92cf3b7153120431b76496d99fe2451163b430b2c3c2681c93ee18bfde8daedd1cfaf7dc3da  meizu-torch-mirror.sh
 76f57b41189c0137844002078bbeb710547d1ce187683470e841ebaeb093740692d55335c38dc9187820f8be231b33f4b15c7a1cc8dc953f300f1f7fb612bb52  meizu-torch-mirror.service
-b7e623d6332a909a5e19f15177b3cf92e64e9d60f779a7a5ba4956a3b19a92ca891a71514bd2f549c05e53aec70884cba872d1a3f4af4dbe15dbfe89d138d860  meizu-gnss-xtra.c
-4900c9c0bfbe824e417518cffd01f540c6356c3f67df56600651753a260eb817d4fc3bc39b11c1bb22bb3071ff7d4f9f1bfb3a295a89f242f0068b9f9760f9fb  meizu-gnss-qrtr-wait.service
-f404181990492046fbd5bf63328829ba5783106190d0eaa31d53b5097307df76a9b2661ffa93475a81765069248378c49bafb490a45e046f3a6e04e097514b7a  meizu-gnss-xtra.service
+95ebe9531c9f4ad903fd018f6304d2b181239b66bf0acccc1f91d75cc00ad7730b7ee6c948d6b1387c16c35035f933655a5e7116d2f12849652d934802b8b956  meizu-gnss-xtra.c
+60a7924faa83880511f69b7b11bd84af71e2bc3bd5f1b09ffcf88e2cbf9e6d831efb6b02d02c2292498d3a5e5d962d64b629fbcbdf2d991747ed17314aa52be7  meizu-gnss-qrtr-wait.service
+a65a3941b87d1cfd230d831c27b572cf49a58333389083af79340447a2e89567730d6ab2f581f5ede1ecac7d2b4b32d3d4db295552a0362627d83d8199931727  meizu-gnss-xtra.service
 c3e113e000434023369e7aea4efecaec03e7d3a8f88117d03a6f8b93038018699eace7f2234aec7ee7e9644cb6dac81a616fad2c8e2afc703a785b72e3a2ba81  meizu-gnss-xtra.timer
 5dc53b91982133aeca9ada87d7c827671e2c30544220389f5463e3030b77f9699a3176aef1f9d551e8e11e206b8ff1b6622c231bdecc50c5a7d554c132b863bc  meizu20-gnss.conf
+986b1b07c250403a596c2db78e8fb11addc0cda2c105d74e960b89f527a5b261798505d07e2ea87d5fe5273800386540dca7ae8a2a5ecb7953111f613af4ef9b  60-meizu20-console.conf
+e218f4122c739bf5b4554e73f3d6b25d421d846ae3e60c31ce155690c192705a587f28f3c509fac5b725bb20f7494e31cb03c933bee398698688603df8f7ef2f  75-meizu20-idle-pm.rules
+ecff286cae2fbd88d2b2185debdc932731544e08336ca208f58548599d4d4338dd8c56b7945c8319cf8823535fc944063eac642faddd4b7bd22ec45fac84fcd2  80-meizu20-audio.rules
+92dc063b5fc3c6f7032a4b870fc27ff0342d7bd16f03a47b65afe9b838d5abd47a47ea61393953ebf404c4910e69d9f07f2b87cb7e8d6e005b2e6991802807dc  85-meizu20-power.rules
+05c14d62437a399c226772117e2e9160eb1f8de90491c54ffb842fa23e8aeda444fbf2a81d131d0bb5050e594880b5adefa0ff1e32a4215a59b8fd7b167ffd90  meizu20-power.conf
+cb0bdc15c000aaeacfd0959832fa1b82c2aae747ae7b55916b38242a4869e02ced9a870b949bb94172e38bba807aa8166e72148a8ea860ef039eeebea282bc07  meizu-session.conf
+e79a7aa2ae09353107a0a38dcc7e9b7cdb9a6bbf010887ab272013ff37141e742a2072f978f19ffbb946a5d8754ecca7e7bd2687cf709869b1b51e4d7c687554  meizu-session-floor.service
+50608fc39ca816bd32cecb2ccc0a90a01e8b0715a555514434f37e98231e6bb661ce7c893574d4c90dce13b4b1fff2d612ac1a6f21b633bc60fcb6005405a2e7  meizu-background-ceiling.service
+4155c361d9b7700bf6b7fcbd6fbeceddf7fd7aa2d355b904620db4d42d79707bc950212d457e877b19c173ac3becd74959426b828b384d6182e173a62d48d374  meizu-wowlan@.service
+cafabd6a41539551542df30ffbaab7beacd718809df445640ad97c5c5f8a7d63e94b2d2297a59ec999f96d1eb26f9f19b8618a3899f496ddba3009ec7c6f7f17  meizu-cell-resume.service
+7cf061b6a01c16b5b99952a97aa82821337e47fd0eb35fbb56570b57ee090f0c1fe9b94214f2957301d98a65a748ba0276db122f4ddfe2a8e07b88f0e7083eb4  meizu-cell-check.service
+3516bb717f9857d53a53846216dc9e906aa1a9e0bddcc3dec9d7e95625a453f7dea9ea4b9712a2ff226fcfefbf99c0ef3e9558d1b8fa27c00120ed5232cbc9b9  meizu-sim-watch.service
+ed0b793ca0719efb19e19f407fe940f2e664916a25d7205550efe09f52dd9381e77728cd09f10f87cfd26927040eb38fac4f06b8729a16b5c773ba3df377da99  meizu-net-standby.service
+d04d78abea01f9d7a1d56dac4220d44522519fa0a14822a208eb6d921231b833ecb2f1f583d7265a2f4e43b500ac3711b755e310630dc831129575a807b512a6  meizu-cell-health
+c6e685bf8720daa49dca58700569cbaab2a8ac550c02fd69faa760b9f13adf9f5219095ff4ea4559fe4d8a8e2e9ed8bca05cd25e5864b888ca196b68174086d9  meizu-sim-watch
+35a4dd93aa19901b976a5a17dab47d5422b7d7dace84687f2d5daf8d9ed23ecf48933b3a2f6b7ece58a19a62dd0db9539bc67ba174497d9f8635e22b004d0814  meizu-net-standby
+a38f4dd77893f384ce15c4769bc70ab5ccca9c6165a0f3c2b409fb7d8aa4682338b88e31eede176f7bb83efadf9d77f2f86056a4b5af065501459012b013c0ce  meizu-gnss-qrtr-wait
+468d9ce1131a09337a22d364f73551d7749cc34972ba369cfc5c078081263604b362af240142dd871072122aa6ed3ad9893509131da6d13e2bc8ce9c164a8253  meizu-call-idle.c
+61ec52d199aed9975c7954303cb60bffcfc53065903a7bfd35e7d7f8ad71ca3781fffea188ff08e8ba9e5d06aa24757b2526047829fe1fd45a48ee23112ed497  meizu-mobile-data-cmcc.nmconnection
 "

@@ -22,6 +22,7 @@ while [ "$n" -lt 35 ]; do
 		exit 0
 	fi
 	n=$((n + 1))
+	[ "$n" -lt 35 ] || break
 	if [ "$n" -lt 12 ]; then
 		sleep 1
 	else

@@ -1,86 +1,18 @@
-enable qbootctl-meizu.service
-enable meizu-touch.service
-enable meizu-amps.service
-# r11: audio chain starts MANUAL only - default boot must be silent (SWR
-# CLASH unresolved; the old per-rootfs fuse dance is replaced by this
-# disable). Audio device days: systemctl start meizu-audio.service.
-disable meizu-audio.service
-enable meizu-retimer.service
-# r69: meizu-pas.service 退役 —— PAS 内核态自动 probe（pas/mss blacklist 摘除，
-# 官方时序照一加6/FP）。旧装机残留 enable 符号链接由 tmpfiles meizu20-retire-pas
-# .conf 清扫。
-enable meizu-quiet.service
-enable meizu-memsleep.service
-# r86 (2026-11-27, 一百二十六深睡线): meizu-wfi.service 退役 —— 开机禁三簇深
-# cpuidle = 屏灭功耗真凶（0.9-1.1W→解禁 0.58W 档实证）；s2idle 7/7 全净挂不上
-# flakiness 翻案。unit 不再随包 ship；旧装机 mask 残链由 tmpfiles
-# meizu20-retire-wfi.conf 清扫（retire-pas 先例）。
-# r55: WoWLAN —— 睡=不断连（cfg80211 wow 块；无它则睡即 deauth/WiFi 死）
-enable meizu-wowlan.service
-enable meizu-noswr.service
+# One GPT marker. GENI is handled by the guarded kernel driver.
+enable qbootctl.service
 enable meizu-grow-rootfs.service
-# r13: read-only dsp mount feeding the audiopd file service (the audiopd
-# daemon itself stays manual - see temp/hexagonrpcd unit).
 enable meizu-dsp-mount.service
-enable devshell.service
-# r16: sensors readiness gate (waits for the SSC QRTR service, then
-# re-announces iio-sensor-proxy - boot scan races the sensors PD).
+# KWin claims SensorProxy only once. Keep the bounded Plasma barrier.
 enable meizu-sensors-ready.service
-# r21: accel-ready barrier (graphical transaction) - kwin never
-# re-claims SensorProxy, so the session must not start before the
-# accelerometer exists (rotation QS tile, 2026-10-04).
-enable meizu-sensors-barrier.service
-# r20: brightness clamp guard timer (kernel floor is the primary fix,
-# this bounces sub-floor writes userspace-side within 2s).
-# r38: RETIRED - double-obsolete since r55 ((六十五·续2)): the kernel
-# driver floor BL_MIN_BRIGHTNESS=15 clamps at driver level (sub-15 writes
-# never reach the panel), and this script still bounces to the r20-era 50,
-# kicking the legal 15..49 range (S2 calibration) back to 50. The kernel
-# floor IS the guard now; unit files stay shipped for manual experiments.
-# r22: bind the boot-orphan SEs (a80000 NFC + 994000 haptics) every boot.
-enable meizu-bind-nfc-haptics.service
-# audio device day 2026-10-04 (T4c): udev never probes the sound platform
-# device (of modalias T(null)) - idempotent machine-driver bind floor.
-enable meizu-sndcard-bind.service
-# audio daily round 2026-10-04 (S1): pin playback routing to the T4c
-# operating point every boot (FE MultiMedia1 -> SEC_MI2S -> CS35L45 x2,
-# safe volumes, amps on). Pure userspace; opens no PCM device.
-enable meizu-audio-route.service
-# r61 (2026-10-14): waydroid now baked into the image (waydroid* depends).
-# Container stays on-demand - waydroid-systemd enables it by default,
-# which means a headless Android booting at power-on (and its boot-time
-# freeze breaks netd route install). Opening waydroid from the session
-# starts the container; keep the boot clean.
+disable meizu-sensors-barrier.service
 disable waydroid-container.service
-# r64 (2026-11-19): cellular automation (plug-in-SIM-works chain, tools/
-# cellular packaging round). keeper = registration self-heal guard.
-# r75 (2026-11-22): cell-dataup 退役（手工 DPM 链判负，一百二十终验）——数据面
-# = mm-dial（MM 拨号形态 + qmapmux0.0 铺配置）。旧装机 cell-dataup enable 残链
-# 由 tmpfiles meizu20-retire-dataup.conf 清扫。
-# r80 (2026-11-25, P3 蜂窝标准化): mm-dial boot 退役——数据面交还 NM 标准形态
-# （P2 全通：NM 自建 qmapmux0.0/表 1430/failover 晋升主表原生可用；★单 call 域
-# = NM 与 mm-dial 互斥不可并存）。unit 照 retire-pas 先例保留 ship（手工救援 +
-# cell-switch 显式 restart 仍可用）；profile autoconnect=true 接管 boot 拨号。
-# 旧装机 enable 残链由 tmpfiles meizu20-retire-mmdial.conf 清扫（r80 新增）。
 enable cell-keeper.service
-# r81 (P3): boot 期 MM failed 死锁救援（mm-dial 退役带走的 [1/6]+[2/6]，数据面仍归 NM）
-enable cell-mm-rescue.service
 disable mm-dial.service
-# r90 (2026-11-28): flashlight quicksetting mirror - plasma writes the dead
-# pm8550 node, this daemon mirrors it onto the real SY7808 torch LEDs.
 enable meizu-torch-mirror.service
-# r109 (2026-12-09): 功耗软配置 oneshot（THP madvise / cpuidle teo / uclamp /
-# zram lz4——全运行时写，零内核风险；详见 unit 与脚本头注）。
-enable meizu-power-config.service
-# r94/r96 (2026-11-30): GNSS. The SM8550 LOC engine is AFW-gated and NMEA-less;
-# ModemManager carries the downstream AFW/position-report patch (temp/modemmanager)
-# and serves geoclue through its standard modem-gps source. The generic
-# modem-gnss setup cannot drive this engine; gnss-share has no /dev/gnss0 here.
 enable meizu-gnss-qrtr-wait.service
 enable meizu-gnss-xtra.timer
 disable modem-gnss.service
 disable gnss-share.service
-
 enable fprintd.service
 enable 81voltd.service
 enable meizu-call-audio.service

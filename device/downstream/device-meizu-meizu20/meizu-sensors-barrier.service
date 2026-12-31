@@ -19,7 +19,7 @@ Before=plasma-mobile.service
 Type=oneshot
 RemainAfterExit=yes
 ExecStart=/usr/lib/meizu20/meizu-sensors-barrier.sh
-TimeoutStartSec=300
+TimeoutStartSec=35
 
 [Install]
 WantedBy=graphical.target
