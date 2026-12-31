@@ -1,0 +1,46 @@
+Subject: arm64: dts: qcom: wire Meizu 20 fingerprint supplies by label
+
+The r221 UART pinctrl nodes moved BOB2 from 0x6f to 0x71. The
+embedded overlay now points to an endpoint, leaving the sensor
+without power and causing the HAL to restart every few seconds.
+Keep the previously working rail and GPIOs, let dtc resolve all
+references and avoid removing a regulator during driver unload.
+
+diff --git a/arch/arm64/boot/dts/qcom/sm8550-meizu-20.dts b/arch/arm64/boot/dts/qcom/sm8550-meizu-20.dts
+--- a/arch/arm64/boot/dts/qcom/sm8550-meizu-20.dts
++++ b/arch/arm64/boot/dts/qcom/sm8550-meizu-20.dts
+@@ -52,6 +52,13 @@
+ 
+ 	model = "Meizu 20 (m2381)";
+ 	compatible = "meizu,meizu-20", "qcom,sm8550";
++
++	qfs4008-trial {
++		compatible = "meizu,qfs4008-trial";
++		fp-supply = <&qfs_l4b>;
++		finger-detect-gpios = <&tlmm 40 GPIO_ACTIVE_HIGH>;
++		ipc-gpios = <&tlmm 41 GPIO_ACTIVE_HIGH>;
++	};
+ 
+ 	ir-transmitter {
+ 		compatible = "meizu,m2381-ir-tx";
+@@ -628,6 +635,20 @@
+  * - L13B（旧面板 vci LDO）RT=disabled——三轨 GPIO 门控改法的 stock 自刀实证
+  */
+ &apps_rsc {
++	/* Preserve the fingerprint overlay's BOB2 supply for L4B. */
++	regulators-qfs4008-trial {
++		compatible = "qcom,pm8550-rpmh-regulators";
++		qcom,pmic-id = "b";
++		vdd-l1-l4-l10-supply = <&vreg_bob2>;
++
++		qfs_l4b: ldo4 {
++			regulator-name = "qfs4008-trial-l4b";
++			regulator-min-microvolt = <1800000>;
++			regulator-max-microvolt = <1800000>;
++			regulator-initial-mode = <RPMH_REGULATOR_MODE_HPM>;
++		};
++	};
++
+ 	regulators-0 {
+ 		compatible = "qcom,pm8550-rpmh-regulators";
+ 		qcom,pmic-id = "b";
